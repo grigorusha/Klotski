@@ -42,6 +42,7 @@
   .controls.print-download-bar button { flex: 0 1 auto; padding-inline: 10px; white-space: normal; }
   .print-preview-stack > h3 { text-align: center; }
   #printStatus { margin: 0; text-align: center; }
+  #printWarning { margin: 8px 0 0; padding: 10px 12px; color: #ffe09a; background: rgba(255,180,40,.1); border: 1px solid rgba(255,190,60,.5); border-radius: 8px; }
   .print-preview-tools.print-layout-selector { justify-content: center; flex-wrap: nowrap; }
   .print-layout-selector label { min-width: 0; text-align: center; color: var(--sub); font-size: 14px; font-weight: 700; }
   .print-layout-selector select { min-width: 0; max-width: 58%; }
@@ -1031,6 +1032,7 @@
         <input type="text" id="maxRamInput" class="settings-input settings-input--ram" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="3">
         <label class="settings-label" for="solverTimeInput" data-ruseng="solverTimeLabel">Лимит времени</label>
         <input type="text" id="solverTimeInput" class="settings-input settings-input--ram" autocomplete="off" spellcheck="false" placeholder="00:00" maxlength="9">
+        <label class="settings-label"><input type="checkbox" id="solverCloseOnLimit"> <span data-ruseng="solverCloseOnLimit">Закрывать</span></label>
       </div>
       <div class="settings-row settings-row--compact" id="layerFolderRow">
         <span class="settings-label" data-ruseng="layerFolder">Папка для данных</span>
@@ -1050,7 +1052,7 @@
     </div>
 
     <div class="about-block" id="aboutBlock">
-      <div class="about-block__title"><span data-ruseng="aboutTitle">О ПРОГРАММЕ :</span> <span id="appVersion" class="app-version">Klotski (v4.15)</span></div>
+      <div class="about-block__title"><span data-ruseng="aboutTitle">О ПРОГРАММЕ :</span> <span id="appVersion" class="app-version">Klotski (v4.22)</span></div>
       <div data-ruseng="developersLabel">Разработчики: Deepseek + Grigorusha - <a href="https://github.com/grigorusha" target="_blank" rel="noopener">https://github.com/grigorusha</a></div>
       <div class="about-block__authors">
         <div class="about-block__authors-label" data-ruseng="authorsLabel">Авторские головоломки:</div>
@@ -1209,6 +1211,7 @@
         </div>
         <canvas id="printPreview" hidden></canvas>
         <p id="printStatus" class="settings-hint" role="status"></p>
+        <p id="printWarning" class="settings-hint" role="alert" hidden></p>
         <h3 id="print3DTitle" data-ruseng="printStlPreview">Просмотр STL в 3D</h3>
         <div class="controls print-3d-actions">
           <button type="button" id="printShow3D" data-ruseng="printShow3D">Посмотреть в 3Д</button>
@@ -1638,8 +1641,8 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '4.15';
-  const DISK_HELPER_VERSION = '1.01';
+  const APP_VERSION = '4.22';
+  const DISK_HELPER_VERSION = '1.06';
   let diskLogTarget=null, diskLogBusy=false, diskLogWarned=false;
   const diskLogQueue=[];
   const diskLogSession=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
@@ -1647,6 +1650,25 @@
     const pad=value=>String(value).padStart(2,'0');
     return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+', '+
       pad(date.getHours())+':'+pad(date.getMinutes())+':'+pad(date.getSeconds());
+  }
+  function formatCheckpointElapsed(ms) {
+    const minutes=Math.floor(Math.max(0,Number(ms)||0)/60000);
+    return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+  }
+  let checkpointLoadStartedAt=null;
+  function startCheckpointLoad(name='') {
+    if(checkpointLoadStartedAt!==null) return;
+    checkpointLoadStartedAt=performance.now();
+    console.info('[Klotski checkpoint]',LANG==='ru'?'Начата загрузка сохранения.':'Checkpoint loading started.',name);
+  }
+  function finishCheckpointLoad(success,duration=0,error='') {
+    if(checkpointLoadStartedAt===null && !success) return;
+    const elapsed=checkpointLoadStartedAt===null ? duration : performance.now()-checkpointLoadStartedAt;
+    checkpointLoadStartedAt=null;
+    const text=success ? (LANG==='ru'?'Загрузка и восстановление завершены.':'Loading and restoration completed.') :
+      (LANG==='ru'?'Загрузка не завершена.':'Loading did not complete.');
+    console[success?'info':'warn']('[Klotski checkpoint]',text,
+      (LANG==='ru'?'Время восстановления: ':'Restoration duration: ')+formatCheckpointElapsed(elapsed),error);
   }
   const originalConsole={};
   for(const level of ['log','info','warn','error','debug','table']) {
@@ -2174,6 +2196,7 @@
       parserGoalHoleTile: 'Целевая плитка попадает в отверстие: столбец %1, строка %2.',
       ctxSetStep: 'Задать число ходов', ctxStepPrompt: 'Число ходов (1–99999):', ctxPlay: 'Играть', ctxEdit: 'Редактор', ctxDelete: 'Удалить', ctxConfirmDelete: 'Нажмите ещё раз',
       solverTimeLabel: 'Лимит времени',
+      solverCloseOnLimit: 'Закрывать',
       solverTimeInvalid: 'Введите время в формате ЧЧ:ММ (например, 02:30) или 0 без ограничения.',
       solverTimeExpired: 'Поиск остановлен: истёк лимит времени.', batchTimeExpired: 'Авторешение остановлено: истёк общий лимит времени.',
       recordSaving: 'Решение найдено. Сохраняю рекорд…',
@@ -2654,6 +2677,7 @@
       parserGoalHoleTile: 'A target tile overlaps a hole: column %1, row %2.',
       ctxSetStep: 'Set move count', ctxStepPrompt: 'Move count (1–99999):', ctxPlay: 'Play', ctxEdit: 'Editor', ctxDelete: 'Delete', ctxConfirmDelete: 'Click again to confirm',
       solverTimeLabel: 'Time limit',
+      solverCloseOnLimit: 'Close',
       solverTimeInvalid: 'Enter HH:MM (for example, 02:30), or 0 for unlimited.',
       solverTimeExpired: 'Search stopped: time limit reached.', batchTimeExpired: 'Auto-solve stopped: total time limit reached.',
       recordSaving: 'Solution found. Saving record…',
@@ -2840,6 +2864,8 @@
   function formatSearchElapsed(ms) {
     return formatSolverTime(Math.floor(Math.max(0, ms) / 60000));
   }
+  let closeOnTimeLimit=safeGetItem('klotski-close-on-time-limit-v1')==='true';
+  let timeoutClosing=false,lastCheckpointSaveFailed=false;
   let solverTimeMinutes = Number(safeGetItem(SOLVER_TIME_KEY)) || 0;
   if (!Number.isSafeInteger(solverTimeMinutes) || solverTimeMinutes < 0 || solverTimeMinutes > 59999999) solverTimeMinutes = 0;
   let SOLVER_DEADLINE_AT = 0, solverTimeTimer = null, solverTimeRunId = 0, solverTimeIsBatch = false;
@@ -2941,10 +2967,55 @@
       batch.active = false; batch.skipRequested = false;
       stopSolving(summary + (game.solving ? '\n' + message : ''), true);
       showToast(summary);
+      if(closeOnTimeLimit) void closeAfterTimeLimit();
       return;
     }
     stopSolving(message, true);
     showToast(reason);
+    if(closeOnTimeLimit) void closeAfterTimeLimit();
+  }
+  async function drainDiskLog() {
+    const started=performance.now();
+    while(diskLogBusy || diskLogQueue.length) {
+      if(performance.now()-started>30000) throw new Error(LANG==='ru'?'Не удалось дописать журнал. Закрытие отменено.':'Could not finish writing the log. Closing cancelled.');
+      await flushDiskLog();
+      if(diskLogBusy || diskLogQueue.length) await new Promise(resolve=>setTimeout(resolve,50));
+    }
+  }
+  async function closeAfterTimeLimit() {
+    if(timeoutClosing) return;
+    timeoutClosing=true;
+    appEl.inert=true;
+    try {
+      if(lastCheckpointSaveFailed) throw new Error(LANG==='ru'?'Сохранение завершилось ошибкой. Автоматическое закрытие отменено.':'Saving failed. Automatic closing cancelled.');
+      while(savingSearch || solverPending || checkingDisk) await new Promise(resolve=>setTimeout(resolve,50));
+      const server=externalFolder?.url ? externalFolder.url : null;
+      solverStatus.textContent=LANG==='ru'?'Подготовка закрытия: запись журнала…':'Preparing to close: writing log…';
+      console.info('[Klotski]',LANG==='ru'?'Лимит времени достигнут. Закрытие апплета и сервера после завершения сохранений и записи журналов.':'Time limit reached. Closing applet and server after all saves and logs complete.');
+      await drainDiskLog();
+      if(server) {
+        console.info('[Klotski]',LANG==='ru'?'Отправляется команда завершения сервера.':'Sending server shutdown command.');
+        await drainDiskLog();
+        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+        try {
+          const response=await webDavFetch(server+'shutdown',{method:'POST',body:'',redirect:'error',signal:controller.signal});
+          if(!response.ok) throw new Error((LANG==='ru'?'Сервер не принял команду закрытия. Обновите скрипт до 1.02. HTTP ':'Server rejected shutdown. Update the helper to 1.02. HTTP ')+response.status);
+        } finally {clearTimeout(timer);}
+      }
+      // The server has acknowledged a durable final log write. Do not queue more requests.
+      diskLogTarget=null;externalFolder=null;
+      window.close();
+      setTimeout(()=>{
+        if(!window.closed) {
+          appEl.inert=false;timeoutClosing=false;
+          solverStatus.textContent=LANG==='ru'?'Сохранения и журналы записаны. Браузер не разрешил закрыть это окно автоматически — закройте его вручную.':'Saves and logs are written. The browser blocked automatic window closing; close this window manually.';
+        }
+      },250);
+    } catch(error) {
+      timeoutClosing=false;appEl.inert=false;
+      console.error('[Klotski]',error.message);
+      solverStatus.textContent=error.message;showToast(error.message,true);
+    }
   }
   function sendSolverLimits() {
     if (solverWorker) solverWorker.postMessage({type: 'limits', ramGB: MAX_RAM_GB_USER, deadlineAt: SOLVER_DEADLINE_AT});
@@ -4086,6 +4157,8 @@
     return `<svg class="piece-diagonal-symbol" viewBox="0 0 ${side} ${side}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" style="position:absolute;left:${pos(rect.x / shape.w)};top:${pos(rect.y / shape.h)};width:${size(rect.w / shape.w)};height:${size(rect.h / shape.h)};pointer-events:none">${DIR_IDS.includes(decor) ? pieceArrowMarkup(decor, side / 2, side / 2, side, side) : pieceDecorMarkup(decor, side / 2, side / 2, side, side)}</svg>`;
   }
   function shapeSVGInner(shapeKey, colorId, dir, dmove, label, round, hideDirArrows, region, markerScale=100) {
+    // Rush Hour movement constraints are not part of the visible marker layout.
+    if (hideDirArrows) dmove = null;
     if (shapeKey === 'hole') return '';
     if (shapeKey === 'blk') colorId = 'blk';
     const shape = SHAPES[shapeKey];
@@ -5750,39 +5823,65 @@
     };
   }
 
+  async function readLayerBlock(block,run,offset=0,length=block.length) {
+    const reader=block.source ? await externalRun(block.source) : run;
+    return reader.read(block.file,offset,length,block.length);
+  }
+
   async function diskReadJson(url) {
     const response = await webDavFetch(url,{credentials:'include',cache:'no-store',redirect:'error'});
     if (!response.ok) throw new Error('WebDAV HTTP ' + response.status);
     return response.json();
-  }
-  async function checkpointDigest(bytes) {
-    if (!crypto.subtle) throw new Error('SHA-256 unavailable: open the app as a local file or over HTTPS');
-    const digest=await crypto.subtle.digest('SHA-256',bytes);
-    return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
   }
   function isCheckpointDestination(folder) {
     return !!(folder?.url || (folder?.external && folder.handle));
   }
   async function readCheckpoint(source) {
     const location = typeof source === 'string' ? {url:source,opened:true} : source;
-    const info = location.handle
-      ? JSON.parse(await (await (await location.handle.getFileHandle('session.json')).getFile()).text())
-      : await diskReadJson(location.url + 'session.json');
+    let info, inventoryServer=false, legacyDiskServer=false;
+    if(location.handle) info=JSON.parse(await (await (await location.handle.getFileHandle('session.json')).getFile()).text());
+    else {
+      const response=await webDavFetch(location.url+'session.json',{credentials:'include',cache:'no-store',redirect:'error'});
+      if(!response.ok) throw new Error('WebDAV HTTP '+response.status);
+      inventoryServer=response.headers.get('X-Klotski-Inventory')==='1';
+      legacyDiskServer=response.headers.get('X-Klotski-Disk')==='2';
+      info=await response.json();
+    }
     if (info.format !== 'KlotskiCheckpoint1' || info.engine !== 1 || !Array.isArray(info.chunks)) throw new Error('Unsupported checkpoint');
     if (info.chunks.length > 10000 || info.chunks.some(n=>!Number.isInteger(n)||n<1||n>1048576)) throw new Error('Invalid checkpoint');
     const reader = await externalRun(location);
     const decoder = new TextDecoder(); let json = '';
-    if(info.integrity && info.integrity!=='SHA-256') throw new Error('__CHECKPOINT_INVALID__');
-    if(info.integrity && (!Array.isArray(info.chunkHashes)||info.chunkHashes.length!==info.chunks.length)) throw new Error('__CHECKPOINT_INVALID__');
     for(let i=0;i<info.chunks.length;i++) {
       const bytes=await reader.read('manifest-'+i+'.bin',0,info.chunks[i],info.chunks[i]);
-      if(info.integrity && await checkpointDigest(bytes)!==info.chunkHashes[i]) throw new Error('__CHECKPOINT_INVALID__');
       json += decoder.decode(bytes,{stream:true});
     }
     json += decoder.decode();
     const data = JSON.parse(json);
     if (data.engine !== 1 || !data.meta || !Array.isArray(data.sides)) throw new Error('Invalid checkpoint');
-    if(info.integrity && data.integrity!==info.integrity) throw new Error('__CHECKPOINT_INVALID__');
+    // Inventory checks read names and sizes only, never the contents of archived layers.
+    if(inventoryServer) await diskReadJson(location.url+'checkpoint-files');
+    else for(const side of data.sides) for(const layer of side.layers || []) for(const block of layer.blocks || []) {
+      if(!/^(forward|backward)-layer-[0-9]+-[0-9]+\.bin$/.test(block.file)) throw new Error('Invalid checkpoint filename');
+      if(location.handle) {
+        const file=await (await location.handle.getFileHandle(block.file)).getFile();
+        if(file.size!==block.length) throw new Error('__CHECKPOINT_INVALID__');
+      } else {
+        // Compatibility with older helpers and ordinary WebDAV servers.
+        const url=location.url+block.file, options={credentials:'include',cache:'no-store',redirect:'error'};
+        if(legacyDiskServer) {
+          // Older helpers have no metadata endpoint; their bounded GET remains compatible.
+          await reader.read(block.file,0,block.length,block.length);
+          continue;
+        }
+        let response=await webDavFetch(url,{...options,method:'HEAD'});
+        if(response.status===405 || response.status===501) {
+          response=await webDavFetch(url,{...options,headers:{Range:'bytes=0-0'}});
+          const size=response.status===206 ? Number((response.headers.get('Content-Range')||'').split('/')[1]) : Number(response.headers.get('Content-Length'));
+          await response.body?.cancel();
+          if(!response.ok || size!==block.length) throw new Error('__CHECKPOINT_INVALID__');
+        } else if(!response.ok || Number(response.headers.get('Content-Length'))!==block.length) throw new Error('__CHECKPOINT_INVALID__');
+      }
+    }
     return {data,url:location.url,location,automatic:info.automatic===true};
   }
   // Each record is a parent index in the preceding layer followed by sorted tile anchors.
@@ -5861,7 +5960,7 @@
       if (this.size !== other.size) return false;
       for (const block of this.blocks) {
         const length = Math.min(block.capacity,this.size-block.first)*this.stride;
-        const records = block.data || await (block.source ? await externalRun(block.source) : run).read(block.file,0,length,length);
+        const records = block.data || await readLayerBlock(block,run,0,length);
         for (let pos=0; pos<length; pos+=this.stride) {
           const key = records.subarray(pos+4,pos+this.stride);
           if (!other.contains(key,SolverStore.prototype.hash(key))) return false;
@@ -5877,6 +5976,7 @@
         block.length = Math.min(block.capacity,this.size-block.first)*this.stride;
         await run.write(block.file,block.data.subarray(0,block.length));
         block.source = run.location;
+        // This live layer may have grown since restoration; its old checkpoint hash no longer applies.
       }
       this.archived = true; this.release();
     }
@@ -5887,7 +5987,7 @@
     async restoreRecord(id, run) {
       if (!this.archived) return this.record(id).slice();
       const block = this.locate(id);
-      return (block.source ? await externalRun(block.source) : run).read(block.file,(id-block.first)*this.stride,this.stride,block.length);
+      return (await readLayerBlock(block,run,(id-block.first)*this.stride,this.stride)).slice();
     }
   }
 
@@ -5933,8 +6033,9 @@
     const started = searchNow();
     let elapsedBefore = 0, expansion = null, appliedRevision = -1, recovering = false;
     const ownedRuns = [];
-    const hourlyInterval=60*60*1000;
+    const hourlyInterval=3*60*60*1000;
     let nextHourlySave=started+hourlyInterval, automaticSave=null, completedSearch=false;
+    let timeoutCheckpointReady=false;
     async function removeAutomaticSave(save) {
       if (!save) return;
       try {
@@ -5987,7 +6088,7 @@
       diskControl.notify({type:'run-open',location:savedRun.location,parent:folder});
       let committed = false;
       try {
-        const manifest = {engine:1,searchRevision:revision,integrity:'SHA-256',encoding,meta:diskControl.meta,sequence,nodes,states,depth,offloadCount,offloadedBytes,
+        const manifest = {engine:1,searchRevision:revision,encoding,meta:diskControl.meta,sequence,nodes,states,depth,offloadCount,offloadedBytes,
           elapsed:elapsedBefore+searchNow()-started,expansion,
           pairs:frontierPairs ? Array.from(frontierPairs.entries()) : null,sides:[]};
         for (const side of sides) {
@@ -5998,23 +6099,22 @@
               if (stopped()) throw new Error('__LAYER_CANCEL__');
               const length = Math.min(block.capacity,layer.size-block.first)*layer.stride;
               const file = side.name+'-layer-'+layer.depth+'-'+block.first+'.bin';
-              const reader = block.source ? await externalRun(block.source) : run;
-              const bytes = block.data ? block.data.subarray(0,length) : await reader.read(block.file,0,length,length);
+              const bytes = block.data ? block.data.subarray(0,length) : await readLayerBlock(block,run,0,length);
               await savedRun.write(file,bytes);
               writtenBytes+=bytes.length;progressSave();
-              blocks.push({first:block.first,capacity:block.capacity,length,file,sha256:await checkpointDigest(bytes)});
+              blocks.push({first:block.first,capacity:block.capacity,length,file});
             }
             layers.push({depth:layer.depth,stride:layer.stride,size:layer.size,sequence:layer.sequence,
               hashSum:layer.hashSum,hashXor:layer.hashXor,archived:layer.archived,blocks});
           }
           manifest.sides.push({name:side.name,resident:side.resident,layers});
         }
-        const bytes = new TextEncoder().encode(JSON.stringify(manifest)), chunks=[],chunkHashes=[];
+        const bytes = new TextEncoder().encode(JSON.stringify(manifest)), chunks=[];
         for(let offset=0;offset<bytes.length;offset+=1048576) {
           const chunk=bytes.subarray(offset,offset+1048576);
-          await savedRun.write('manifest-'+chunks.length+'.bin',chunk); chunks.push(chunk.length);chunkHashes.push(await checkpointDigest(chunk));
+          await savedRun.write('manifest-'+chunks.length+'.bin',chunk); chunks.push(chunk.length);
         }
-        const descriptor={format:'KlotskiCheckpoint1',engine:1,automatic,integrity:'SHA-256',chunks,chunkHashes,title:diskControl.meta?.title||'Klotski',savedAt:new Date().toISOString(),depth,states};
+        const descriptor={format:'KlotskiCheckpoint1',engine:1,automatic,chunks,title:diskControl.meta?.title||'Klotski',savedAt:new Date().toISOString(),depth,states,dataBytes:totalBytes};
         await savedRun.write('session.json',new TextEncoder().encode(JSON.stringify(descriptor)));
         committed = true;
         diskControl.notify({type:'saved',url:savedRun.location.url,directory:savedRun.location.handle?.name,...descriptor,saveDurationMs:checkpointSaveDuration()});
@@ -6046,9 +6146,14 @@
       if (diskControl.save || hourly) {
         const automatic=!diskControl.save;
         diskControl.save = false;
-        try { await saveCheckpoint(automatic); }
+        let saved=false;
+        try { await saveCheckpoint(automatic); saved=true; }
         catch(error) { diskControl.notify({type:'save-error',automatic,message:error.message,saveDurationMs:checkpointSaveDuration()}); }
         if (automatic) nextHourlySave=searchNow()+hourlyInterval;
+        if(automatic && saved && SOLVER_DEADLINE_AT>0 && Date.now()>=SOLVER_DEADLINE_AT) {
+          timeoutCheckpointReady=true;
+          throw new Error('__TIMEOUT__');
+        }
       }
     }
     async function checkpoint() {
@@ -6068,7 +6173,6 @@
       // Do not mutate the snapshot: repeated resumes must start from identical metadata.
       const data=JSON.parse(JSON.stringify(snapshot.data));
       const invalid=()=>{throw new Error('__CHECKPOINT_INVALID__');};
-      if(data.integrity && data.integrity!=='SHA-256') invalid();
       if(data.encoding && data.encoding!==encoding) invalid();
       if(!Array.isArray(data.sides)||data.sides.length!==sides.length) invalid();
       for(let i=0;i<data.sides.length;i++) {
@@ -6086,7 +6190,6 @@
             const records=Math.min(block.capacity,layer.size-count);
             if(records<=0||block.length!==records*layer.stride||block.length>1048576||block.capacity*layer.stride>1048576) invalid();
             if(block.file!==side.name+'-layer-'+d+'-'+block.first+'.bin') invalid();
-            if(data.integrity && !/^[a-f0-9]{64}$/.test(block.sha256||'')) invalid();
             count+=records;
           }
           if(count!==layer.size) invalid();
@@ -6099,8 +6202,9 @@
       }
 
       const totalBytes=data.sides.reduce((n,s)=>n+s.layers.reduce((n,l)=>n+l.blocks.reduce((n,b)=>n+b.length,0),0),0);
+      const loadBytes=data.sides.reduce((n,s)=>n+s.layers.reduce((n,l)=>n+(l.archived?0:l.blocks.reduce((n,b)=>n+b.length,0)),0),0);
       let loadedBytes=0,lastPercent=-1;
-      const progressLoad=()=>{const percent=Math.min(99,Math.floor(loadedBytes/Math.max(1,totalBytes)*100));if(percent!==lastPercent){lastPercent=percent;diskControl.notify({type:'load-progress',percent,verifiedBytes:loadedBytes,totalBytes});}};
+      const progressLoad=()=>{const percent=Math.min(99,Math.floor(loadedBytes/Math.max(1,loadBytes)*100));if(percent!==lastPercent){lastPercent=percent;diskControl.notify({type:'load-progress',percent,loadedBytes,totalBytes:loadBytes,deferredBytes:totalBytes-loadBytes});}};
       progressLoad();
       if(data.sides.length!==sides.length) throw new Error('Checkpoint search mode mismatch');
       sequence=data.sequence; nodes=data.nodes; states=data.states; depth=data.depth;
@@ -6113,7 +6217,7 @@
         required+=slots*4+layer.blocks.reduce((n,b)=>n+b.capacity*layer.stride,0);
       }
       if(required>budget.limit) throw new Error('Для восстановления сессии увеличьте лимит ОЗУ');
-      console.info('[Checkpoint] Verifying all layers', {bytes:totalBytes,integrity:data.integrity||'legacy layer hashes'});
+      console.info('[Checkpoint] Loading working layers', {bytes:loadBytes,deferredBytes:totalBytes-loadBytes});
       const location = snapshot.location || {url:snapshot.url,opened:true};
       const reader=await externalRun(location);
       for(let sideId=0;sideId<sides.length;sideId++) {
@@ -6130,38 +6234,24 @@
             if(used+bytes>budget.limit) throw new Error('Для восстановления сессии увеличьте лимит ОЗУ');
             layer.slots=new Uint32Array(slots); layer.bytes=bytes; used+=bytes;
           }
-          let legacySum=0,legacyXor=0;
           for(const block of layer.blocks) {
             if(stopped()) throw new Error('__LAYER_CANCEL__');
-            await new Promise(r=>setTimeout(r,0));
             block.source=location; block.data=null;
-            // One <=1 MiB block at a time, including every archived layer.
+            if(layer.archived) continue;
+            await new Promise(r=>setTimeout(r,0));
+            // Only working layers are needed in RAM; archived blocks stay on disk.
             const bytes=await reader.read(block.file,0,block.length,block.length);
-            if(data.integrity) {
-              if(await checkpointDigest(bytes)!==block.sha256) {console.error('[Checkpoint] SHA-256 mismatch',block.file);invalid();}
-            } else if(layer.archived) {
-              const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-              for(let offset=0;offset<bytes.length;offset+=layer.stride) {
-                const parent=view.getUint32(offset,true);
-                if(layer.depth===0 ? parent!==0xffffffff : parent>=side.layers[layer.depth-1].size) invalid();
-                const hash=SolverStore.prototype.hash(bytes.subarray(offset+4,offset+layer.stride));
-                legacySum=(legacySum+hash)>>>0;legacyXor^=hash;
-              }
-            }
             if(!layer.archived) {
               block.data=new Uint8Array(block.capacity*layer.stride);
               block.data.set(bytes);
             }
             loadedBytes+=block.length;progressLoad();
           }
-          if(layer.archived && !data.integrity && (legacySum!==(layer.hashSum>>>0)||legacyXor!==(layer.hashXor|0))) invalid();
           if(!layer.archived) {
-            let sum=0, xor=0;
             for(let id=0;id<layer.size;id++) {
               const row=layer.record(id), hash=SolverStore.prototype.hash(row.subarray(4));
               const parent=new DataView(row.buffer,row.byteOffset,4).getUint32(0,true);
               if(layer.depth===0 ? parent!==0xffffffff : parent>=side.layers[layer.depth-1].size) invalid();
-              sum=(sum+hash)>>>0; xor^=hash;
               let slot=hash & (layer.slots.length-1);
               while(layer.slots[slot]) {
                 if(row.subarray(4).every((v,j)=>v===layer.record(layer.slots[slot]-1)[4+j])) invalid();
@@ -6169,12 +6259,11 @@
               }
               layer.slots[slot]=id+1;
             }
-            if(sum!==(layer.hashSum>>>0)||xor!==(layer.hashXor|0)) invalid();
           }
         }
       }
-      diskControl.notify({type:'load-progress',percent:99,verifiedBytes:loadedBytes,totalBytes});
-      console.info('[Checkpoint] All layers verified', {bytes:loadedBytes});
+      diskControl.notify({type:'load-progress',percent:99,loadedBytes,totalBytes:loadBytes,deferredBytes:totalBytes-loadBytes});
+      console.info('[Checkpoint] Working layers restored', {bytes:loadedBytes,deferredBytes:totalBytes-loadBytes});
     }
 
     async function makeRoom(extra) {
@@ -6344,7 +6433,7 @@
       }
     } catch(error) {
       const limitReached = ['__TIMEOUT__','__OOM__','__THREE_LAYERS__','__SIX_LAYERS__'].includes(error.message);
-      if (searchReady && limitReached && isCheckpointDestination(folder)) {
+      if (searchReady && limitReached && !(error.message==='__TIMEOUT__' && timeoutCheckpointReady) && isCheckpointDestination(folder)) {
         console.info('[Klotski checkpoint] Saving before stopping at search limit:',error.message);
         pocket?.clear();
         // Resume rebuilds the hash tables from the stored records.
@@ -6415,7 +6504,7 @@
       solveCompact.toString(),
       "let diskControl = {folder:null,revision:0,save:false,notify:m=>self.postMessage(m)};",
       "let diskTransport=null, diskRequestSerial=0; const diskRequests=new Map();",
-      webDavFetch.toString(), diskFetch.toString(), diskReadJson.toString(), checkpointDigest.toString(), isCheckpointDestination.toString(), readCheckpoint.toString(),
+      webDavFetch.toString(), diskFetch.toString(), diskReadJson.toString(), readLayerBlock.toString(), isCheckpointDestination.toString(), readCheckpoint.toString(),
       readDiskCapacity.toString(), externalRun.toString(), layerKey.toString(), ExternalLayer.toString(), solveExternalLayers.toString(),
       solveUnidirectional.toString(),
       solveAStar.toString(),
@@ -6552,7 +6641,7 @@
     } catch (error) { return false; }
   }
   async function solveSearch(onProgress) {
-    savingSearch=false; savePercent=null;
+    savingSearch=false; savePercent=null;lastCheckpointSaveFailed=false;
     lastSearchStartedAt = Date.now(); lastSearchNodes = 0; lastSearchDepth = 0;
     lastSolverMemory = { states: 0, allocatedBytes: 0 };
     lastSolverSearchMode = null;
@@ -8806,11 +8895,25 @@
     renderEditor();
   }
   function selectEditorIcon(dir, dmove) {
+    if (dmove) {
+      editor.activeDmove=dmove;
+      if (!editor.rushHour) {
+        editor.activeDir=null;
+        editor.activeLabel='';
+      }
+      applyEditorAppearance();
+      return;
+    }
+    if (!editor.rushHour && editor.activeDmove) {
+      editor.activeDmove=null;
+      editor.activeDir=null;
+      editor.activeLabel='';
+    }
     const label=editor.activeLabel || '';
     // Keep a single native icon unchanged; subsequent clicks append independent icons.
-    const bare=!label && !editor.activeDir && !editor.activeDmove;
-    editor.activeLabel=bare ? '' : expandMarkerLabel(label,editor.activeDir,editor.activeDmove)+markerIconChar(dir,dmove);
-    editor.activeDir=dir || null;editor.activeDmove=dmove || null;
+    const bare=!label && !editor.activeDir;
+    editor.activeLabel=bare ? '' : expandMarkerLabel(label,editor.activeDir,null)+markerIconChar(dir,null);
+    editor.activeDir=dir || null;
     applyEditorAppearance();
   }
   function makeDmoveButton(axis) {
@@ -8823,9 +8926,15 @@
   }
   function appendEditorLabel(ch) {
     const spacing=ch===' ' || ch==='\n';
+    if (!spacing && !editor.rushHour && editor.activeDmove) {
+      editor.activeDmove=null;
+      editor.activeDir=null;
+      editor.activeLabel='';
+    }
     let label=editor.activeLabel || '';
-    if(spacing && (editor.activeDir || editor.activeDmove) && isIconLabel(label)) label=iconLayoutLabel(label);
-    else label=expandMarkerLabel(label,editor.activeDir,editor.activeDmove);
+    const markerDmove=editor.rushHour ? null : editor.activeDmove;
+    if(spacing && (editor.activeDir || markerDmove) && isIconLabel(label)) label=iconLayoutLabel(label);
+    else label=expandMarkerLabel(label,editor.activeDir,markerDmove);
     label+=ch;
     editor.activeLabel=label===ICON_LABEL_MARKER ? '' : label;
     applyEditorAppearance();
@@ -12516,6 +12625,9 @@
       showToast(t('groupShiftToast', GROUP_SHIFT ? t('onLabel') : t('offLabel')));
     });
   }
+  const solverCloseOnLimit=document.getElementById('solverCloseOnLimit');
+  solverCloseOnLimit.checked=closeOnTimeLimit;
+  solverCloseOnLimit.addEventListener('change',()=>{closeOnTimeLimit=solverCloseOnLimit.checked;safeSetItem('klotski-close-on-time-limit-v1',closeOnTimeLimit);});
   const solverTimeInput = document.getElementById('solverTimeInput');
   solverTimeInput.value = formatSolverTime(solverTimeMinutes);
   let solverTimeEdited = false;
@@ -12570,9 +12682,10 @@
       return true;
     }
     if(message.type==='save-progress') {savePercent=message.percent;updatePauseControls();return true;}
-    if(message.type==='load-progress') {if(loadButton) loadButton.textContent=(LANG==='ru'?'Проверка и загрузка ':'Verify and load ')+message.percent+'%';if(restoringSearch) solverStatus.textContent=(LANG==='ru'?'Проверка сохранения: ':'Verifying save: ')+message.percent+'% · '+(message.verifiedBytes/2**30).toFixed(2)+' / '+(message.totalBytes/2**30).toFixed(2)+' GiB';return true;}
-    if(message.type==='restoring') {restoringSearch=true;solverStatus.textContent=LANG==='ru'?'Загрузка сохранённого поиска…':'Loading saved search…';return true;}
+    if(message.type==='load-progress') {if(loadButton) loadButton.textContent=(LANG==='ru'?'Загрузка ':'Loading ')+message.percent+'%';if(restoringSearch) solverStatus.textContent=(LANG==='ru'?'Восстановление рабочих слоёв: ':'Restoring working layers: ')+message.percent+'% · '+(message.loadedBytes/2**30).toFixed(2)+' / '+(message.totalBytes/2**30).toFixed(2)+' GiB';return true;}
+    if(message.type==='restoring') {startCheckpointLoad(activeResumeUrl || '');restoringSearch=true;solverStatus.textContent=LANG==='ru'?'Загрузка сохранённого поиска…':'Loading saved search…';return true;}
     if(message.type==='restored') {
+      finishCheckpointLoad(true,message.duration);
       if(loadButton) loadButton.textContent=LANG==='ru'?'Загружено 100%':'Loaded 100%';
       restoringSearch=false;
       if(lastSearchStartedAt) lastSearchStartedAt+=message.duration;
@@ -12595,6 +12708,7 @@
           entry.automatic=message.automatic;
         }
       }
+      lastCheckpointSaveFailed=message.type==='save-error';
       savePercent=message.type==='saved'?100:null;
       savingSearch=false; updatePauseControls();
       const text=message.type==='saved'
@@ -12604,12 +12718,42 @@
       layerStatus.textContent=text;
       if (!message.automatic || message.type==='save-error') showToast(text,message.type==='save-error');
       const duration=Number.isFinite(message.saveDurationMs)
-        ? (LANG==='ru'?'Время сохранения: ':'Save duration: ')+(message.saveDurationMs/1000).toFixed(2)+(LANG==='ru'?' с.':' s.') : '';
+        ? (LANG==='ru'?'Время сохранения: ':'Save duration: ')+formatCheckpointElapsed(message.saveDurationMs) : '';
       console.info('[Klotski checkpoint]',text,duration,message.type==='saved'?{depth:message.depth,states:message.states}:message.message);
       if(message.type==='saved') listSavedSearches(externalFolder);
       return true;
     }
     return false;
+  }
+  function checkpointSizeText(bytes) {
+    return Number.isFinite(bytes) && bytes>=0 ? (bytes/1e9).toFixed(3)+(LANG==='ru'?' ГБ':' GB') : '—';
+  }
+  async function localCheckpointSizes(handle,info) {
+    let diskBytes=0,dataBytes=0,zipped=false;
+    for await(const [name,file] of handle.entries()) if(file.kind==='file') {
+      const {size}=await file.getFile();diskBytes+=size;
+      if(/^(forward|backward)-layer-\d+-\d+\.bin$/.test(name)) dataBytes+=size;
+      if(/^(forward|backward)-layer-\d+\.zip$/.test(name)) zipped=true;
+    }
+    return {diskBytes,dataBytes:Number.isFinite(info.dataBytes)?info.dataBytes:zipped?null:dataBytes};
+  }
+  async function webDavCheckpointSizes(folder,name,info) {
+    if(Number.isFinite(info.dataBytes)) return {};
+    const base=folder.url+encodeURIComponent(name)+'/';
+    const response=await webDavFetch(base,{method:'PROPFIND',headers:{Depth:'1'},credentials:'include',redirect:'error'});
+    if(!response.ok) return {};
+    const xml=new DOMParser().parseFromString(await response.text(),'application/xml');
+    let dataBytes=0,diskBytes=0,found=false;
+    for(const item of xml.getElementsByTagNameNS('*','response')) {
+      const href=item.getElementsByTagNameNS('*','href')[0]?.textContent;
+      const length=Number(item.getElementsByTagNameNS('*','getcontentlength')[0]?.textContent);
+      if(!href || !Number.isFinite(length)) continue;
+      const url=new URL(href,base);if(!url.href.startsWith(base))continue;
+      const file=decodeURIComponent(url.href.slice(base.length));if(!file || file.includes('/'))continue;
+      diskBytes+=length;found=true;
+      if(/^(forward|backward)-layer-\d+-\d+\.bin$/.test(file))dataBytes+=length;
+    }
+    return found?{dataBytes,diskBytes}:{};
   }
   let savedSearchListRevision=0;
   async function listSavedSearches(folder) {
@@ -12624,7 +12768,7 @@
           if (handle.kind !== 'directory' || !/^klotski-save-[0-9a-f]{32}/.test(name)) continue;
           try {
             const info = JSON.parse(await (await (await handle.getFileHandle('session.json')).getFile()).text());
-            if (info.format === 'KlotskiCheckpoint1') entries.push({...info,name});
+            if (info.format === 'KlotskiCheckpoint1') entries.push({...info,...await localCheckpointSizes(handle,info).catch(()=>({})),name});
           } catch {}
         }
       } else if(folder.diskStatus) entries=await diskReadJson(folder.url+'sessions');
@@ -12638,7 +12782,7 @@
           if(!url.href.startsWith(folder.url)) continue;
           const name=decodeURIComponent(url.href.slice(folder.url.length).replace(/\/$/,''));
           if(!/^klotski-(?:bfs|save)-[0-9a-f]{32}(?:-[a-zA-Z0-9_\u0400-\u04ff-]{1,60})?$/.test(name)) continue;
-          try { const info=await diskReadJson(folder.url+encodeURIComponent(name)+'/session.json'); if(info.format==='KlotskiCheckpoint1') entries.push({...info,name}); } catch {}
+          try { const info=await diskReadJson(folder.url+encodeURIComponent(name)+'/session.json'); if(info.format==='KlotskiCheckpoint1') entries.push({...info,...await webDavCheckpointSizes(folder,name,info).catch(()=>({})),name}); } catch {}
         }
       }
       if(externalFolder!==folder || revision!==savedSearchListRevision) return;
@@ -12646,7 +12790,9 @@
       for(const entry of entries) {
         if(!/^klotski-(?:bfs|save)-[0-9a-f]{32}(?:-[a-zA-Z0-9_\u0400-\u04ff-]{1,60})?$/.test(entry.name)) continue;
         const button=document.createElement('button');button.className='settings-input';
-        button.textContent=(LANG==='ru'?'Продолжить: ':'Resume: ')+entry.title+' · '+entry.depth+' · '+new Date(entry.savedAt).toLocaleString();
+        button.textContent=(LANG==='ru'?'Продолжить: ':'Resume: ')+entry.title+' · '+entry.depth+' · '+new Date(entry.savedAt).toLocaleString()+
+          (LANG==='ru'?' · Данные: ':' · Data: ')+checkpointSizeText(entry.dataBytes)+
+          (Number.isFinite(entry.diskBytes)?(LANG==='ru'?' · На диске: ':' · On disk: ')+checkpointSizeText(entry.diskBytes):'');
         button.addEventListener('click',()=>resumeSavedSearch(folder,entry.name,button));
         const row=document.createElement('div');row.className='saved-search-row';
         const remove=document.createElement('button');remove.type='button';remove.className='settings-input saved-search-delete';remove.textContent='×';
@@ -12678,6 +12824,7 @@
     if(game.solving || batch.active || analyzer.fullActive) { showToast(LANG==='ru'?'Сначала остановите текущий процесс.':'Stop the current process first.',true);return; }
     const originalCaption=button.textContent;
     button.disabled=true; openingSavedSearch=true;loadButton=button;activeResumeUrl=savedSearchId(folder,name);
+    startCheckpointLoad(name);
     button.textContent=LANG==='ru'?'Загрузка 0%':'Loading 0%';
     const session=solveSessionId;
     try {
@@ -12708,7 +12855,7 @@
       setAppMode('game');
       openingSavedSearch=false;
       await runSolver();
-    } catch(error) {showToast(localizedDiskError(error),true);} finally {openingSavedSearch=false;button.disabled=false;button.textContent=originalCaption;if(loadButton===button){loadButton=null;activeResumeUrl=null;}}
+    } catch(error) {finishCheckpointLoad(false,0,localizedDiskError(error));showToast(localizedDiskError(error),true);} finally {if(checkpointLoadStartedAt!==null)finishCheckpointLoad(false);openingSavedSearch=false;button.disabled=false;button.textContent=originalCaption;if(loadButton===button){loadButton=null;activeResumeUrl=null;}}
   }
   document.getElementById('gameSaveSearch').addEventListener('click',()=>{
     if(!game.solving || savingSearch || !externalFolder?.url || effectiveSolverMethod()!=='bfs') return;
@@ -12727,7 +12874,7 @@
   let checkingDisk = false;
   setInterval(async () => {
     const folder = externalFolder;
-    if (!folder?.diskStatus || checkingDisk) return;
+    if (!folder?.diskStatus || checkingDisk || timeoutClosing) return;
     checkingDisk = true;
     try {
       const disk = await readDiskCapacity(folder.diskStatus);
@@ -12805,7 +12952,7 @@
     } catch(error) { if (error.name !== 'AbortError') showToast(localizedDiskError(error),true); }
   });
   document.getElementById('layerHelper').addEventListener('click', () => {
-    const script = "\"\"\"Local temporary BFS storage. Usage: python KlotskiDisk_1.01.py DIRECTORY\"\"\"\nimport os\nimport re\nimport shutil\nimport sys\nimport tempfile\nfrom http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\nfrom pathlib import Path\nfrom urllib.parse import unquote\n\nimport json\nimport queue\nimport threading\nimport time\nimport errno\nimport base64\nimport hmac\nimport locale\n\ndef system_language():\n    try:\n        if os.name == \"nt\":\n            import ctypes\n            name = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), \"en\")\n        else:\n            name = locale.getlocale()[0] or os.environ.get(\"LANG\", \"en\")\n        return \"ru\" if name.lower().startswith(\"ru\") else \"en\"\n    except Exception:\n        return \"en\"\n\nLANG = system_language()\ndef tr(ru, en):\n    return ru if LANG == \"ru\" else en\n\ndef authorization_value():\n    # Reversible character shift, for obscuring the built-in credentials only.\n    user = ''.join(chr(n - 7) for n in [114,115,118,123,122,114,112])\n    password = ''.join(chr(n - 7) for n in [122,118,115,125,108,121])\n    return \"Basic \" + base64.b64encode((user + \":\" + password).encode()).decode()\n\nRESERVE = 5 * 1024**3\n\ndef acquire_instance():\n    \"\"\"The OS releases the lock if the process exits or crashes.\"\"\"\n    if os.name == \"nt\":\n        import ctypes\n        from ctypes import wintypes\n        kernel = ctypes.WinDLL(\"kernel32\", use_last_error=True)\n        create = kernel.CreateMutexW\n        create.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]\n        create.restype = wintypes.HANDLE\n        handle = create(None, False, r\"Global\\KlotskiDisk.75686e1b\")\n        last = ctypes.get_last_error()\n        if handle and last != 183:\n            return handle\n        if handle:\n            kernel.CloseHandle.argtypes = [wintypes.HANDLE]\n            kernel.CloseHandle(handle)\n        if last in (183, 5):\n            return None\n        raise ctypes.WinError(last)\n    import fcntl\n    directory = Path.home() / \".config\" / \"KlotskiDisk\"\n    directory.mkdir(mode=0o700, parents=True, exist_ok=True)\n    lock = (directory / \"instance.lock\").open(\"a\")\n    try:\n        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    except BlockingIOError:\n        lock.close()\n        return None\n    return lock\n\n\nRUN_NAME = r\"klotski-(?:bfs|save)-[0-9a-f]{32}(?:-[a-zA-Z0-9_\\u0400-\\u04ff-]{1,60})?\"\nroute = re.compile(r\"(\" + RUN_NAME + r\")/(session\\.json|manifest-[0-9]+\\.bin|check\\.bin|(?:forward|backward)-layer-[0-9]+-[0-9]+\\.bin)?\")\nmethods = \"OPTIONS, MKCOL, PUT, GET, DELETE, POST\"\n\nclass Layers(BaseHTTPRequestHandler):\n    def log_message(self, *args):\n        pass  # Keep routine HTTP requests out of the tray application logs.\n\n    def reply(self, status, length=0, **headers):\n        self.send_response(status)\n        origin = self.headers.get(\"Origin\")\n        if origin:\n            self.send_header(\"Access-Control-Allow-Origin\", origin)\n            self.send_header(\"Access-Control-Allow-Credentials\", \"true\")\n        self.send_header(\"Access-Control-Expose-Headers\", \"X-Klotski-Disk\")\n        self.send_header(\"X-Klotski-Disk\", \"2\")\n        self.send_header(\"Access-Control-Allow-Methods\", methods)\n        self.send_header(\"Access-Control-Allow-Headers\", \"Range, Content-Type, Authorization\")\n        self.send_header(\"Access-Control-Allow-Private-Network\", \"true\")\n        self.send_header(\"Content-Length\", str(length))\n        self.send_header(\"Cache-Control\", \"no-store\")\n        for key, value in headers.items():\n            self.send_header(key, value)\n        self.end_headers()\n\n    def serve(self):\n        if self.headers.get(\"Host\") != \"127.0.0.1:\" + str(self.server.server_port) or not self.path.startswith(\"/\"):\n            return self.reply(403)\n        if self.command == \"OPTIONS\":\n            return self.reply(204)\n        if not hmac.compare_digest(self.headers.get(\"Authorization\", \"\"), authorization_value()):\n            return self.reply(401, **{\"WWW-Authenticate\": 'Basic realm=\"KlotskiDisk\"'})\n        relative = unquote(self.path[1:])\n        service = self.server.service\n        if relative == \"Klotski.log\":\n            if self.command != \"POST\":\n                return self.reply(405)\n            length = int(self.headers.get(\"Content-Length\", \"-1\"))\n            if not 0 < length <= 1048576:\n                return self.reply(413)\n            data = self.rfile.read(length)\n            if len(data) != length:\n                return self.reply(400)\n            data.decode(\"utf-8\")\n            target = self.server.root / \"Klotski.log\"\n            if target.is_symlink():\n                return self.reply(403)\n            if shutil.disk_usage(self.server.root).free - length - 65536 < RESERVE:\n                return self.reply(507)\n            with target.open(\"ab\") as stream:\n                stream.write(data)\n                stream.flush()\n                os.fsync(stream.fileno())\n            return self.reply(204)\n        lease = re.fullmatch(r\"status/([0-9a-f]{32})\", relative)\n        if lease:\n            if self.command == \"OPTIONS\":\n                return self.reply(204)\n            if self.command == \"DELETE\":\n                service.clients.pop(lease[1], None)\n                return self.reply(204)\n            if self.command != \"GET\":\n                return self.reply(405)\n            free = shutil.disk_usage(self.server.root).free\n            service.clients[lease[1]] = time.monotonic()\n            payload = json.dumps(dict(free=free, reserve=RESERVE, uploaded=service.uploaded)).encode()\n            self.reply(200, len(payload), **{\"Content-Type\":\"application/json\"})\n            self.wfile.write(payload)\n            return\n        if relative == \"sessions\":\n            if self.command == \"OPTIONS\":\n                return self.reply(204)\n            if self.command != \"GET\":\n                return self.reply(405)\n            sessions = []\n            for directory in self.server.root.glob(\"klotski-*\"):\n                if directory.is_symlink() or not re.fullmatch(RUN_NAME, directory.name):\n                    continue\n                target = directory / \"session.json\"\n                try:\n                    if target.is_symlink() or target.stat().st_size > 1048576:\n                        continue\n                    meta = json.loads(target.read_text(encoding=\"utf-8\"))\n                    if meta.get(\"format\") == \"KlotskiCheckpoint1\":\n                        sessions.append(dict(name=directory.name, title=meta.get(\"title\", \"Klotski\"),\n                                             savedAt=meta.get(\"savedAt\"), depth=meta.get(\"depth\"), states=meta.get(\"states\")))\n                except (OSError, ValueError, AttributeError):\n                    continue\n            payload = json.dumps(sessions).encode()\n            self.reply(200, len(payload), **{\"Content-Type\":\"application/json\"})\n            self.wfile.write(payload)\n            return\n        match = route.fullmatch(relative)\n        if not match:\n            return self.reply(404)\n        name, file = match.groups()\n        directory = service.run_roots.get(name, self.server.root / name)\n        if self.command == \"OPTIONS\":\n            return self.reply(204)\n        if self.command == \"MKCOL\" and not file:\n            if shutil.disk_usage(self.server.root).free <= RESERVE:\n                return self.reply(507)\n            directory.mkdir(mode=0o700)\n            self.server.runs.add(name)\n            service.run_roots[name] = directory\n            return self.reply(201)\n        if name not in self.server.runs or directory.is_symlink():\n            return self.reply(404)\n        if self.command == \"DELETE\" and not file:\n            shutil.rmtree(directory)\n            self.server.runs.remove(name)\n            service.run_roots.pop(name, None)\n            return self.reply(204)\n        if not file:\n            return self.reply(405)\n        target = directory / file\n        if target.is_symlink():\n            return self.reply(403)\n        if self.command == \"PUT\":\n            length = int(self.headers.get(\"Content-Length\", \"-1\"))\n            if not 0 <= length <= 1048576:\n                return self.reply(413)\n            data = self.rfile.read(length)\n            if len(data) != length:\n                return self.reply(400)\n            if shutil.disk_usage(directory).free - length - 65536 < RESERVE:\n                return self.reply(507)\n            with tempfile.NamedTemporaryFile(dir=directory, delete=False) as tmp:\n                temp = Path(tmp.name)\n                try:\n                    tmp.write(data)\n                    tmp.close()\n                    os.replace(temp, target)\n                finally:\n                    if temp.exists():\n                        temp.unlink()\n            if file != \"check.bin\":\n                service.uploaded += length\n            return self.reply(201)\n        if self.command == \"GET\":\n            with target.open(\"rb\") as stream:\n                size = os.fstat(stream.fileno()).st_size\n                start, length = 0, size\n                headers = {}\n                if \"Range\" in self.headers:\n                    span = re.fullmatch(r\"bytes=(\\d+)-(\\d+)\", self.headers[\"Range\"])\n                    if not span:\n                        return self.reply(416)\n                    start, end = map(int, span.groups())\n                    if not 0 <= start <= end < size:\n                        return self.reply(416)\n                    length = end - start + 1\n                    headers[\"Content-Range\"] = f\"bytes {start}-{end}/{size}\"\n                stream.seek(start)\n                self.reply(206 if headers else 200, length, **headers)\n                self.wfile.write(stream.read(length))\n            return\n        self.reply(405)\n\n    def dispatch(self):\n        try:\n            if self.command in (\"PUT\", \"DELETE\", \"MKCOL\", \"POST\"):\n                with self.server.service.write_lock:\n                    self.serve()\n            else:\n                self.serve()\n        except (ConnectionError, BrokenPipeError):\n            pass\n        except FileNotFoundError:\n            self.reply(404)\n        except FileExistsError:\n            self.reply(409)\n        except ValueError:\n            self.reply(400)\n        except OSError as error:\n            if sys.stderr is not None:\n                print(error, file=sys.stderr)\n            self.server.service.error = tr(\"Ошибка диска: \", \"Disk error: \") + str(error)\n            self.reply(507 if error.errno in (errno.ENOSPC, getattr(errno, \"EDQUOT\", -1)) else 500)\n\n    do_OPTIONS = do_MKCOL = do_PUT = do_GET = do_DELETE = do_POST = dispatch\n\n\nclass LocalServer(ThreadingHTTPServer):\n    daemon_threads = False\n    block_on_close = True\n    # Do not let an idle browser connection indefinitely block Stop.\n    def get_request(self):\n        connection, peer = super().get_request()\n        connection.settimeout(10)\n        return connection, peer\n\n\nclass Service:\n    def __init__(self):\n        self.thread = None\n        self.stop_requested = threading.Event()\n        self.root = None\n        self.port = 57477\n        self.runs = set()\n        self.run_roots = {}\n        self.clients = {}\n        self.uploaded = 0\n        self.error = \"\"\n        self.write_lock = threading.RLock()\n\n    @property\n    def active(self):\n        return self.thread is not None and self.thread.is_alive()\n\n    @property\n    def url(self):\n        return f\"http://127.0.0.1:{self.port}/\"\n\n    def start(self, folder):\n        if self.active:\n            return\n        self.error = \"\"\n        directory = Path(folder).expanduser().resolve(strict=True)\n        if not directory.is_dir():\n            raise NotADirectoryError(str(directory))\n        with tempfile.NamedTemporaryFile(dir=directory):\n            pass\n        server = LocalServer((\"127.0.0.1\", self.port), Layers)\n        self.runs.update(p.name for p in directory.glob(\"klotski-*\")\n                         if p.is_dir() and not p.is_symlink() and re.fullmatch(RUN_NAME, p.name))\n        for name in self.runs:\n            candidate = directory / name\n            if candidate.is_dir() and not candidate.is_symlink():\n                self.run_roots.setdefault(name, candidate)\n        self.root = server.root = directory\n        server.service = self\n        self.clients.clear()\n        server.runs = self.runs\n        self.port = server.server_port\n        server.timeout = 0.2\n        self.stop_requested.clear()\n\n        def listen():\n            try:\n                while not self.stop_requested.is_set():\n                    server.handle_request()\n            except Exception as exc:\n                self.error = str(exc)\n            finally:\n                server.server_close()\n\n        self.thread = threading.Thread(target=listen, name=\"Klotski HTTP\", daemon=True)\n        try:\n            self.thread.start()\n        except Exception:\n            server.server_close()\n            raise\n\n    def stop(self):\n        self.stop_requested.set()\n\n\ndef tray_main(initial_folder):\n    import tkinter as tk\n    from tkinter import filedialog, ttk\n    from PIL import Image, ImageDraw, ImageFont\n    import pystray\n\n    ui = tk.Tk()\n    ui.withdraw()\n    config = Path(os.environ.get(\"LOCALAPPDATA\", str(Path.home()))) / \"KlotskiDisk\" / \"folder.json\"\n    folder = initial_folder\n    if not folder:\n        try:\n            saved = json.loads(config.read_text(encoding=\"utf-8\"))\n            if isinstance(saved, str):\n                folder = saved\n        except (OSError, ValueError):\n            pass\n    service = Service()\n    commands = queue.Queue()\n    window = None\n    closing = False\n    choosing = False\n\n    def badge(color):\n        image = Image.new(\"RGBA\", (64, 64))\n        draw = ImageDraw.Draw(image)\n        draw.ellipse((1, 1, 62, 62), fill=color)\n        try:\n            font = ImageFont.truetype(str(Path(os.environ.get(\"WINDIR\", \"C:/Windows\")) / \"Fonts\" / \"arialbd.ttf\"), 41)\n            draw.text((32, 32), \"K\", font=font, anchor=\"mm\", fill=\"white\")\n        except OSError:\n            draw.line([(19,16),(19,48)], fill=\"white\", width=6)\n            draw.line([(45,16),(20,32),(45,48)], fill=\"white\", width=6)\n        return image\n\n    green, yellow, red = badge(\"#168347\"), badge(\"#e6ae18\"), badge(\"#bd3434\")\n    menu = pystray.Menu(\n        pystray.MenuItem(lambda _: tr(\"Запустить\", \"Start\"), lambda: commands.put(\"start\"), enabled=lambda _: not service.active and not choosing),\n        pystray.MenuItem(lambda _: tr(\"Остановить\", \"Stop\"), lambda: commands.put(\"stop\"), enabled=lambda _: service.active and not service.stop_requested.is_set()),\n        pystray.MenuItem(lambda _: tr(\"Состояние\", \"Status\"), lambda: commands.put(\"about\"), default=True),\n        pystray.Menu.SEPARATOR,\n        pystray.MenuItem(lambda _: tr(\"Выход\", \"Exit\"), lambda: commands.put(\"quit\")),\n    )\n    tray = pystray.Icon(\"KlotskiDisk\", yellow, \"Klotski Disk\", menu)\n    # Windows supports a detached tray loop. All Tk calls stay on its main thread.\n    tray.run_detached()\n    status = tk.StringVar()\n    address = tk.StringVar()\n    location = tk.StringVar()\n    amounts = tk.StringVar()\n    run_button = None\n    pending_folder = None\n\n    def switch_language():\n        global LANG\n        nonlocal window, previous, next_sample\n        LANG = \"en\" if LANG == \"ru\" else \"ru\"\n        previous = None\n        next_sample = 0\n        if window is not None and window.winfo_exists():\n            window.destroy()\n        window = None\n        about()\n        tray.update_menu()\n\n    def about():\n        nonlocal window, run_button\n        if window is not None and window.winfo_exists():\n            window.deiconify()\n            window.lift()\n            return\n        window = tk.Toplevel(ui)\n        window.title(tr(\"Состояние — Klotski Disk\", \"Status \\u2014 Klotski Disk\"))\n        frame = ttk.Frame(window, padding=16)\n        frame.pack(fill=\"both\", expand=True)\n        heading = ttk.Frame(frame)\n        heading.pack(fill=\"x\")\n        ttk.Label(heading, text=\"Klotski Disk · 1.01\").pack(side=\"left\")\n        ttk.Button(heading, text=\"rus/eng\", command=switch_language).pack(side=\"right\")\n        ttk.Label(frame, text=tr(\"Локальный сервер временных слоёв BFS для Klotski.\", \"Local BFS storage server for Klotski.\")).pack(anchor=\"w\", pady=5)\n        ttk.Label(frame, textvariable=status, wraplength=420).pack(anchor=\"w\")\n        folder_row = ttk.Frame(frame)\n        folder_row.pack(fill=\"x\", pady=5)\n        ttk.Label(folder_row, textvariable=location, wraplength=340).pack(side=\"left\", fill=\"x\", expand=True)\n        ttk.Button(folder_row, text=tr(\"Изменить…\", \"Change\\u2026\"), command=choose_folder).pack(side=\"right\", padx=(8,0))\n        ttk.Label(frame, textvariable=amounts).pack(anchor=\"w\", pady=4)\n        address_row = ttk.Frame(frame)\n        address_row.pack(fill=\"x\")\n        ttk.Entry(address_row, textvariable=address, state=\"readonly\", width=48).pack(side=\"left\", fill=\"x\", expand=True)\n        def copy_address():\n            if address.get():\n                ui.clipboard_clear()\n                ui.clipboard_append(address.get())\n        ttk.Button(address_row, text=tr(\"Скопировать адрес\", \"Copy address\"), command=copy_address).pack(side=\"right\", padx=(8,0))\n        buttons = ttk.Frame(frame)\n        buttons.pack(fill=\"x\", pady=(14,0))\n        for column in range(3):\n            buttons.columnconfigure(column, weight=1, uniform=\"actions\")\n        run_button = ttk.Button(buttons, command=lambda: commands.put(\"stop\" if service.active else \"start\"))\n        run_button.grid(row=0, column=0, sticky=\"ew\", padx=(0,4))\n        ttk.Button(buttons, text=tr(\"Свернуть\", \"Minimize\"), command=window.withdraw).grid(row=0, column=1, sticky=\"ew\", padx=4)\n        ttk.Button(buttons, text=tr(\"Выйти\", \"Exit\"), command=lambda: commands.put(\"quit\")).grid(row=0, column=2, sticky=\"ew\", padx=(4,0))\n        update_run_button()\n        window.protocol(\"WM_DELETE_WINDOW\", window.withdraw)\n        window.lift()\n\n    def update_run_button():\n        if run_button is not None and run_button.winfo_exists():\n            stopping = service.active and service.stop_requested.is_set()\n            run_button.configure(text=tr(\"Остановить\", \"Stop\") if service.active else tr(\"Запустить\", \"Start\"),\n                                 state=\"disabled\" if closing or choosing or stopping else \"normal\")\n\n    def choose_folder():\n        nonlocal pending_folder, choosing\n        if choosing or closing or pending_folder:\n            return\n        choosing = True\n        try:\n            selected = filedialog.askdirectory(parent=window, title=tr(\"Папка для данных Klotski\", \"Klotski data folder\"), initialdir=folder or None)\n            if selected and str(Path(selected).resolve()) != str(service.root):\n                pending_folder = selected\n                service.stop()\n        finally:\n            choosing = False\n\n    def start():\n        nonlocal folder, choosing\n        if service.active or choosing:\n            return\n        choosing = True\n        try:\n            if not folder or not Path(folder).is_dir():\n                folder = filedialog.askdirectory(parent=ui, title=tr(\"Папка для слоёв Klotski BFS\", \"Klotski BFS storage folder\"))\n            if not folder:\n                service.error = tr(\"Папка не выбрана.\", \"No folder selected.\")\n                return\n            service.start(folder)\n            try:\n                config.parent.mkdir(parents=True, exist_ok=True)\n                config.write_text(json.dumps(str(service.root)), encoding=\"utf-8\")\n            except OSError:\n                pass\n        except (OSError, ValueError) as exc:\n            service.error = str(exc)\n            if service.root is None:\n                folder = None\n            about()\n        finally:\n            choosing = False\n\n    previous = None\n    next_sample = 0\n    free = None\n    def poll():\n        nonlocal closing, previous, next_sample, free, pending_folder, folder\n        while not commands.empty():\n            action = commands.get_nowait()\n            if action == \"quit\":\n                closing = True\n                service.stop()\n            elif not closing:\n                if action == \"start\":\n                    start()\n                elif action == \"stop\":\n                    service.stop()\n                elif action == \"about\":\n                    about()\n        if pending_folder and not service.active and not closing:\n            folder = pending_folder\n            pending_folder = None\n            start()\n        update_run_button()\n        active = service.active\n        running = active and not service.stop_requested.is_set()\n        now = time.monotonic()\n        if now >= next_sample:\n            next_sample = now + 1\n            try:\n                free = shutil.disk_usage(service.root).free if service.root else None\n            except OSError:\n                free = None\n            disk = \"—\" if free is None else f\"{free / 2**30:.2f} GiB\"\n            amounts.set(tr(f\"Принято за запуск: {service.uploaded:,} байт   ·   Свободно: {disk}\", f\"Received: {service.uploaded:,} bytes   ·   Free: {disk}\"))\n        connected = any(now - last < 120 for last in service.clients.copy().values())\n        low = free is not None and free <= RESERVE\n        state = (active, running, service.error, folder, connected, low)\n        if state != previous:\n            previous = state\n            message = (service.error or (tr(\"Резерв диска: 5 ГиБ\", \"Disk reserve: 5 GiB\") if running and low else\n                       tr(\"Апплет подключён\", \"Applet connected\") if running and connected else tr(\"Ожидание подключения\", \"Waiting for connection\") if running else\n                       tr(\"Останавливается…\", \"Stopping\\u2026\") if active else tr(\"Остановлен\", \"Stopped\")))\n            status.set(message)\n            address.set(service.url if running else \"\")\n            location.set(tr(\"Папка: \", \"Folder: \") + (str(service.root or folder) if service.root or folder else tr(\"не выбрана\", \"not selected\")))\n            tray.icon = (green if connected else yellow) if running and not service.error and not low else red\n            tray.title = (\"Klotski Disk · \" + message)[:63]\n            tray.update_menu()\n        if closing and not active:\n            ui.quit()\n        else:\n            ui.after(150, poll)\n\n    commands.put(\"start\")\n    commands.put(\"about\")\n    ui.after(0, poll)\n    try:\n        ui.mainloop()\n    finally:\n        service.stop()\n        tray.stop()\n        ui.destroy()\n\n\ndef main():\n    instance = acquire_instance()\n    if instance is None:\n        if os.name == \"nt\":\n            import ctypes\n            ctypes.windll.user32.MessageBoxW(None, tr(\"KlotskiDisk уже запущен.\", \"KlotskiDisk is already running.\"), \"KlotskiDisk\", 64)\n        return\n    if os.name == \"nt\":\n        import winsound\n        winsound.MessageBeep(winsound.MB_ICONASTERISK)\n    args = sys.argv[1:]\n    console = \"--console\" in args\n    args = [arg for arg in args if arg != \"--console\"]\n    if len(args) > 1:\n        raise ValueError('Usage: KlotskiDisk_1.01.py [DIRECTORY] [--console]')\n    folder = args[0] if args else None\n    if os.name == \"nt\" and not console:\n        tray_main(folder)\n        return\n    if not folder:\n        from tkinter import Tk, filedialog\n        window = Tk()\n        window.withdraw()\n        folder = filedialog.askdirectory(title=\"Klotski BFS\")\n        window.destroy()\n    if not folder:\n        return\n    service = Service()\n    service.start(folder)\n    print(service.url, flush=True)\n    print(f\"Folder: {service.root} | Free: {shutil.disk_usage(service.root).free / 2**30:.1f} GiB\", flush=True)\n    try:\n        while service.active:\n            service.thread.join(0.2)\n    except KeyboardInterrupt:\n        service.stop()\n        service.thread.join()\n\n\nif __name__ == \"__main__\":\n    main()\n";
+    const script = "\"\"\"Local temporary BFS storage. Usage: python KlotskiDisk_1.06.py DIRECTORY\"\"\"\nimport os\nimport re\nimport shutil\nimport zipfile\nimport zlib\nfrom collections import OrderedDict\nimport sys\nimport tempfile\nfrom http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\nfrom pathlib import Path\nfrom urllib.parse import unquote\n\nimport json\nimport queue\nimport threading\nimport time\nfrom datetime import datetime\nimport errno\nimport base64\nimport hmac\nimport locale\n\ndef system_language():\n    try:\n        if os.name == \"nt\":\n            import ctypes\n            name = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), \"en\")\n        else:\n            name = locale.getlocale()[0] or os.environ.get(\"LANG\", \"en\")\n        return \"ru\" if name.lower().startswith(\"ru\") else \"en\"\n    except Exception:\n        return \"en\"\n\nLANG = system_language()\ndef tr(ru, en):\n    return ru if LANG == \"ru\" else en\n\ndef authorization_value():\n    # Reversible character shift, for obscuring the built-in credentials only.\n    user = ''.join(chr(n - 7) for n in [114,115,118,123,122,114,112])\n    password = ''.join(chr(n - 7) for n in [122,118,115,125,108,121])\n    return \"Basic \" + base64.b64encode((user + \":\" + password).encode()).decode()\n\nRESERVE = 5 * 1024**3\nLAYER_CACHE_BYTES = 32 * 1024**2\nLAYER_CACHE_BLOCKS = 1024\nLAYER_READER_LIMIT = 4\nLAYER_READER_ENTRIES = 131072\nLAYER_INDEX_LIMIT = 512\nIDLE_INDEX_DELAY = 2.0\nLAYER_BLOCK = re.compile(r\"((?:forward|backward)-layer-[0-9]+)-[0-9]+\\.bin\")\n\n\nclass IndexedZipFile(zipfile.ZipFile):\n    \"\"\"Reuse immutable central-directory metadata without holding every ZIP open.\"\"\"\n    def __init__(self, archive, index):\n        self.cached_index = index\n        super().__init__(archive, \"r\")\n\n    def _RealGetContents(self):\n        self.filelist, self.NameToInfo, self.start_dir, self._comment = self.cached_index\n\ndef acquire_instance():\n    \"\"\"The OS releases the lock if the process exits or crashes.\"\"\"\n    if os.name == \"nt\":\n        import ctypes\n        from ctypes import wintypes\n        kernel = ctypes.WinDLL(\"kernel32\", use_last_error=True)\n        create = kernel.CreateMutexW\n        create.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]\n        create.restype = wintypes.HANDLE\n        handle = create(None, False, r\"Global\\KlotskiDisk.75686e1b\")\n        last = ctypes.get_last_error()\n        if handle and last != 183:\n            return handle\n        if handle:\n            kernel.CloseHandle.argtypes = [wintypes.HANDLE]\n            kernel.CloseHandle(handle)\n        if last in (183, 5):\n            return None\n        raise ctypes.WinError(last)\n    import fcntl\n    directory = Path.home() / \".config\" / \"KlotskiDisk\"\n    directory.mkdir(mode=0o700, parents=True, exist_ok=True)\n    lock = (directory / \"instance.lock\").open(\"a\")\n    try:\n        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    except BlockingIOError:\n        lock.close()\n        return None\n    return lock\n\n\nRUN_NAME = r\"klotski-(?:bfs|save)-[0-9a-f]{32}(?:-[a-zA-Z0-9_\\u0400-\\u04ff-]{1,60})?\"\nroute = re.compile(r\"(\" + RUN_NAME + r\")/(checkpoint-files|session\\.json|manifest-[0-9]+\\.bin|check\\.bin|(?:forward|backward)-layer-[0-9]+-[0-9]+\\.bin)?\")\nmethods = \"OPTIONS, MKCOL, PUT, GET, DELETE, POST\"\n\nclass Layers(BaseHTTPRequestHandler):\n    def log_message(self, *args):\n        pass  # Keep routine HTTP requests out of the tray application logs.\n\n    def reply(self, status, length=0, **headers):\n        self.send_response(status)\n        origin = self.headers.get(\"Origin\")\n        if origin:\n            self.send_header(\"Access-Control-Allow-Origin\", origin)\n            self.send_header(\"Access-Control-Allow-Credentials\", \"true\")\n        self.send_header(\"Access-Control-Expose-Headers\", \"X-Klotski-Disk, X-Klotski-Inventory, Content-Range\")\n        self.send_header(\"X-Klotski-Disk\", \"2\")\n        self.send_header(\"X-Klotski-Inventory\", \"1\")\n        self.send_header(\"Access-Control-Allow-Methods\", methods)\n        self.send_header(\"Access-Control-Allow-Headers\", \"Range, Content-Type, Authorization\")\n        self.send_header(\"Access-Control-Allow-Private-Network\", \"true\")\n        self.send_header(\"Content-Length\", str(length))\n        self.send_header(\"Cache-Control\", \"no-store\")\n        for key, value in headers.items():\n            self.send_header(key, value)\n        self.end_headers()\n\n    def serve(self):\n        if self.headers.get(\"Host\") != \"127.0.0.1:\" + str(self.server.server_port) or not self.path.startswith(\"/\"):\n            return self.reply(403)\n        if self.command == \"OPTIONS\":\n            return self.reply(204)\n        if not hmac.compare_digest(self.headers.get(\"Authorization\", \"\"), authorization_value()):\n            return self.reply(401, **{\"WWW-Authenticate\": 'Basic realm=\"KlotskiDisk\"'})\n        relative = unquote(self.path[1:])\n        service = self.server.service\n        if relative == \"shutdown\":\n            if self.command != \"POST\":\n                return self.reply(405)\n            length = int(self.headers.get(\"Content-Length\", \"0\"))\n            if not 0 <= length <= 1024:\n                return self.reply(413)\n            if length and len(self.rfile.read(length)) != length:\n                return self.reply(400)\n            service.close_layer_writers()\n            service.append_log((datetime.now().strftime(\"%Y-%m-%d, %H:%M:%S\") +\n                                \" [server] Closing KlotskiDisk after saves and logs.\\n\").encode(\"utf-8\"))\n            self.reply(204)\n            self.wfile.flush()\n            service.request_quit()\n            return\n        if service.quit_requested.is_set():\n            return self.reply(503)\n        if relative == \"Klotski.log\":\n            if self.command != \"POST\":\n                return self.reply(405)\n            length = int(self.headers.get(\"Content-Length\", \"-1\"))\n            if not 0 < length <= 1048576:\n                return self.reply(413)\n            data = self.rfile.read(length)\n            if len(data) != length:\n                return self.reply(400)\n            data.decode(\"utf-8\")\n            service.append_log(data)\n            return self.reply(204)\n        lease = re.fullmatch(r\"status/([0-9a-f]{32})\", relative)\n        if lease:\n            if self.command == \"OPTIONS\":\n                return self.reply(204)\n            if self.command == \"DELETE\":\n                service.clients.pop(lease[1], None)\n                return self.reply(204)\n            if self.command != \"GET\":\n                return self.reply(405)\n            free = shutil.disk_usage(self.server.root).free\n            service.clients[lease[1]] = time.monotonic()\n            payload = json.dumps(dict(free=free, reserve=RESERVE, uploaded=service.uploaded)).encode()\n            self.reply(200, len(payload), **{\"Content-Type\":\"application/json\"})\n            self.wfile.write(payload)\n            return\n        if relative == \"sessions\":\n            if self.command == \"OPTIONS\":\n                return self.reply(204)\n            if self.command != \"GET\":\n                return self.reply(405)\n            sessions = service.list_checkpoints()\n            payload = json.dumps(sessions).encode()\n            self.reply(200, len(payload), **{\"Content-Type\":\"application/json\"})\n            self.wfile.write(payload)\n            return\n        match = route.fullmatch(relative)\n        if not match:\n            return self.reply(404)\n        name, file = match.groups()\n        directory = service.run_roots.get(name, self.server.root / name)\n        if self.command == \"OPTIONS\":\n            return self.reply(204)\n        if self.command == \"MKCOL\" and not file:\n            if shutil.disk_usage(self.server.root).free <= RESERVE:\n                return self.reply(507)\n            directory.mkdir(mode=0o700)\n            self.server.runs.add(name)\n            service.run_roots[name] = directory\n            return self.reply(201)\n        if name not in self.server.runs or directory.is_symlink():\n            return self.reply(404)\n        if self.command == \"DELETE\" and not file:\n            service.close_layer_writers(directory)\n            service.drop_layer_cache(directory)\n            service.checkpoint_cache.pop(directory, None)\n            shutil.rmtree(directory)\n            self.server.runs.remove(name)\n            service.run_roots.pop(name, None)\n            return self.reply(204)\n        if not file:\n            return self.reply(405)\n        if file == \"checkpoint-files\":\n            if self.command != \"GET\":\n                return self.reply(405)\n            payload = json.dumps(service.check_checkpoint_files(directory)).encode()\n            self.reply(200, len(payload), **{\"Content-Type\": \"application/json\"})\n            self.wfile.write(payload)\n            return\n        target = directory / file\n        if target.is_symlink():\n            return self.reply(403)\n        if self.command == \"PUT\":\n            length = int(self.headers.get(\"Content-Length\", \"-1\"))\n            if not 0 <= length <= 1048576:\n                return self.reply(413)\n            data = self.rfile.read(length)\n            if len(data) != length:\n                return self.reply(400)\n            if shutil.disk_usage(directory).free - length - 65536 < RESERVE:\n                return self.reply(507)\n            if name.startswith(\"klotski-save-\") and LAYER_BLOCK.fullmatch(file):\n                service.write_layer_block(directory, file, data)\n            else:\n                if file == \"session.json\":\n                    # A checkpoint becomes visible only after every ZIP central directory is durable.\n                    service.close_layer_writers(directory)\n                with tempfile.NamedTemporaryFile(dir=directory, delete=False) as tmp:\n                    temp = Path(tmp.name)\n                    try:\n                        tmp.write(data)\n                        tmp.flush()\n                        os.fsync(tmp.fileno())\n                        tmp.close()\n                        os.replace(temp, target)\n                        service.sync_directory(directory)\n                    finally:\n                        if temp.exists():\n                            temp.unlink()\n            if file != \"check.bin\":\n                service.uploaded += length\n            return self.reply(201)\n        if self.command == \"GET\":\n            if name.startswith(\"klotski-save-\") and LAYER_BLOCK.fullmatch(file) and not target.exists():\n                data = service.read_layer_block(directory, file)\n                self.send_file_slice(data, len(data))\n            else:\n                with target.open(\"rb\") as stream:\n                    self.send_file_slice(stream, os.fstat(stream.fileno()).st_size)\n            return\n        self.reply(405)\n\n    def send_file_slice(self, source, size):\n        start, length = 0, size\n        headers = {}\n        if \"Range\" in self.headers:\n            span = re.fullmatch(r\"bytes=(\\d+)-(\\d+)\", self.headers[\"Range\"])\n            if not span:\n                return self.reply(416)\n            start, end = map(int, span.groups())\n            if not 0 <= start <= end < size:\n                return self.reply(416)\n            length = end - start + 1\n            headers[\"Content-Range\"] = f\"bytes {start}-{end}/{size}\"\n        self.reply(206 if headers else 200, length, **headers)\n        if isinstance(source, bytes):\n            self.wfile.write(source[start:start + length])\n        else:\n            source.seek(start)\n            self.wfile.write(source.read(length))\n\n    def dispatch(self):\n        service = self.server.service\n        with service.activity_lock:\n            service.active_requests += 1\n            service.last_request = time.monotonic()\n        try:\n            if self.command in (\"PUT\", \"DELETE\", \"MKCOL\", \"POST\"):\n                with self.server.service.write_lock:\n                    self.serve()\n            else:\n                self.serve()\n        except (ConnectionError, BrokenPipeError):\n            pass\n        except FileNotFoundError:\n            self.reply(404)\n        except FileExistsError:\n            self.reply(409)\n        except (zipfile.BadZipFile, zlib.error, RuntimeError, EOFError) as error:\n            self.server.service.error = tr(\"Ошибка архива: \", \"Archive error: \") + str(error)\n            self.reply(500)\n        except ValueError:\n            self.reply(400)\n        except OSError as error:\n            if sys.stderr is not None:\n                print(error, file=sys.stderr)\n            self.server.service.error = tr(\"Ошибка диска: \", \"Disk error: \") + str(error)\n            self.reply(507 if error.errno in (errno.ENOSPC, getattr(errno, \"EDQUOT\", -1)) else 500)\n        finally:\n            with service.activity_lock:\n                service.active_requests -= 1\n                service.last_request = time.monotonic()\n\n    do_OPTIONS = do_MKCOL = do_PUT = do_GET = do_DELETE = do_POST = dispatch\n\n\nclass LocalServer(ThreadingHTTPServer):\n    daemon_threads = False\n    block_on_close = True\n    # Do not let an idle browser connection indefinitely block Stop.\n    def get_request(self):\n        connection, peer = super().get_request()\n        connection.settimeout(10)\n        return connection, peer\n\n\nclass Service:\n    def __init__(self):\n        self.thread = None\n        self.stop_requested = threading.Event()\n        self.quit_requested = threading.Event()\n        self.log_path = None\n        self.root = None\n        self.port = 57477\n        self.runs = set()\n        self.run_roots = {}\n        self.clients = {}\n        self.uploaded = 0\n        self.error = \"\"\n        self.write_lock = threading.RLock()\n        self.layer_writers = {}\n        self.layer_cache = OrderedDict()\n        self.layer_cache_size = 0\n        self.checkpoint_cache = {}\n        self.layer_readers = OrderedDict()\n        self.layer_reader_entries = 0\n        self.layer_indexes = OrderedDict()\n        self.layer_index_entries = 0\n        self.activity_lock = threading.Lock()\n        self.active_requests = 0\n        self.last_request = time.monotonic()\n        self.idle_thread = None\n\n    @staticmethod\n    def sync_directory(directory):\n        if os.name != \"nt\":\n            fd = os.open(directory, os.O_RDONLY)\n            try:\n                os.fsync(fd)\n            finally:\n                os.close(fd)\n\n    @staticmethod\n    def layer_archive(directory, filename):\n        match = LAYER_BLOCK.fullmatch(filename)\n        if not match:\n            raise ValueError(\"Invalid layer filename\")\n        archive = directory / (match[1] + \".zip\")\n        if archive.is_symlink():\n            raise ValueError(\"Layer archive must not be a symbolic link\")\n        return archive\n\n    def close_layer_writers(self, directory=None, except_path=None):\n        with self.write_lock:\n            failure = None\n            for path, writer in list(self.layer_writers.items()):\n                if (directory is not None and path.parent != directory) or path == except_path:\n                    continue\n                self.layer_writers.pop(path)\n                try:\n                    writer.close()\n                    with path.open(\"r+b\") as stream:\n                        os.fsync(stream.fileno())\n                    self.sync_directory(path.parent)\n                except Exception as exc:\n                    if writer.fp is not None:\n                        writer.fp.close()\n                    failure = failure or exc\n            if failure:\n                raise failure\n\n    def close_layer_readers(self, directory=None, archive=None):\n        with self.write_lock:\n            for key in list(self.layer_readers):\n                path = key[0]\n                if (directory is None or path.parent == directory) and (archive is None or path == archive):\n                    reader = self.layer_readers.pop(key)\n                    self.layer_reader_entries -= len(reader.filelist)\n                    reader.close()\n\n    def layer_reader(self, archive, stat):\n        key = (archive, stat.st_mtime_ns, stat.st_size)\n        if key in self.layer_readers:\n            self.layer_readers.move_to_end(key)\n            return self.layer_readers[key]\n        self.close_layer_readers(archive=archive)\n        index = self.layer_indexes.get(key)\n        if index is not None:\n            self.layer_indexes.move_to_end(key)\n            reader = IndexedZipFile(archive, index)\n        else:\n            reader = zipfile.ZipFile(archive, \"r\")\n            self.remember_layer_index(key, reader)\n        count = len(reader.filelist)\n        while self.layer_readers and (len(self.layer_readers) >= LAYER_READER_LIMIT or\n                                      self.layer_reader_entries + count > LAYER_READER_ENTRIES):\n            _, old = self.layer_readers.popitem(last=False)\n            self.layer_reader_entries -= len(old.filelist)\n            old.close()\n        self.layer_readers[key] = reader\n        self.layer_reader_entries += count\n        return reader\n\n    def remember_layer_index(self, key, reader):\n        for old_key in list(self.layer_indexes):\n            if old_key[0] == key[0]:\n                self.layer_index_entries -= len(self.layer_indexes.pop(old_key)[0])\n        count = len(reader.filelist)\n        while self.layer_indexes and (len(self.layer_indexes) >= LAYER_INDEX_LIMIT or\n                                      self.layer_index_entries + count > LAYER_READER_ENTRIES):\n            _, old = self.layer_indexes.popitem(last=False)\n            self.layer_index_entries -= len(old[0])\n        self.layer_indexes[key] = (reader.filelist, reader.NameToInfo, reader.start_dir, reader.comment)\n        self.layer_index_entries += count\n\n    def idle_index_archives(self):\n        # One directory at a time; no decompression, CRC pass, or HTTP traffic.\n        while not self.stop_requested.wait(0.25):\n            with self.activity_lock:\n                idle = not self.active_requests and time.monotonic() - self.last_request >= IDLE_INDEX_DELAY\n            if not idle or not self.root:\n                continue\n            for directory in self.root.glob(\"klotski-save-*\"):\n                if self.stop_requested.is_set():\n                    return\n                if directory.is_symlink() or not re.fullmatch(RUN_NAME, directory.name) or not (directory / \"session.json\").is_file():\n                    continue\n                for archive in directory.glob(\"*-layer-*.zip\"):\n                    with self.activity_lock:\n                        if self.active_requests or time.monotonic() - self.last_request < IDLE_INDEX_DELAY:\n                            break\n                    if self.stop_requested.is_set():\n                        return\n                    try:\n                        if archive.is_symlink():\n                            continue\n                        stat = archive.stat()\n                        key = (archive, stat.st_mtime_ns, stat.st_size)\n                        with self.write_lock:\n                            if key in self.layer_indexes or archive in self.layer_writers:\n                                continue\n                            # Stop warming when the bounded cache is full, avoiding cache churn.\n                            if len(self.layer_indexes) >= LAYER_INDEX_LIMIT or self.layer_index_entries >= LAYER_READER_ENTRIES:\n                                continue\n                        # Parsing outside the write lock lets HTTP work proceed immediately.\n                        with zipfile.ZipFile(archive, \"r\") as reader:\n                            with self.write_lock:\n                                current = archive.stat()\n                                if archive not in self.layer_writers and (current.st_mtime_ns, current.st_size) == key[1:]:\n                                    if self.layer_index_entries + len(reader.filelist) <= LAYER_READER_ENTRIES:\n                                        self.remember_layer_index(key, reader)\n                    except (OSError, ValueError, zipfile.BadZipFile):\n                        pass  # Loading reports the concrete missing/corrupt archive.\n                    if self.stop_requested.wait(0.05):\n                        return\n            self.stop_requested.wait(5)\n\n    def check_checkpoint_files(self, directory):\n        \"\"\"Compare the manifest with file sizes and ZIP indexes, without reading layer data.\"\"\"\n        with self.write_lock:\n            self.close_layer_writers(directory)\n            descriptor = directory / \"session.json\"\n            if descriptor.is_symlink() or descriptor.stat().st_size > 1048576:\n                raise ValueError(\"Invalid checkpoint descriptor\")\n            meta = json.loads(descriptor.read_text(encoding=\"utf-8\"))\n            chunks = meta.get(\"chunks\")\n            if meta.get(\"format\") != \"KlotskiCheckpoint1\" or not isinstance(chunks, list) or not 1 <= len(chunks) <= 10000:\n                raise ValueError(\"Invalid checkpoint descriptor\")\n            manifest = []\n            for i, length in enumerate(chunks):\n                file = directory / f\"manifest-{i}.bin\"\n                if type(length) is not int or not 1 <= length <= 1048576 or file.is_symlink() or file.stat().st_size != length:\n                    raise ValueError(\"Missing or incomplete checkpoint manifest\")\n                manifest.append(file.read_bytes())\n            data = json.loads(b\"\".join(manifest))\n            if not isinstance(data, dict) or not isinstance(data.get(\"sides\"), list):\n                raise ValueError(\"Invalid checkpoint manifest\")\n            grouped = {}\n            for side in data[\"sides\"]:\n                if not isinstance(side, dict) or not isinstance(side.get(\"layers\"), list):\n                    raise ValueError(\"Invalid checkpoint layers\")\n                for layer in side[\"layers\"]:\n                    if not isinstance(layer, dict) or not isinstance(layer.get(\"blocks\"), list):\n                        raise ValueError(\"Invalid checkpoint blocks\")\n                    for block in layer[\"blocks\"]:\n                        if not isinstance(block, dict):\n                            raise ValueError(\"Invalid checkpoint block\")\n                        name, length = block.get(\"file\"), block.get(\"length\")\n                        if not isinstance(name, str) or not LAYER_BLOCK.fullmatch(name) or type(length) is not int or not 1 <= length <= 1048576:\n                            raise ValueError(\"Invalid checkpoint block\")\n                        archive = self.layer_archive(directory, name)\n                        members = grouped.setdefault(archive, {})\n                        if name in members:\n                            raise ValueError(\"Duplicate checkpoint block\")\n                        members[name] = length\n            count = total = 0\n            for archive, members in grouped.items():\n                reader = None\n                for name, length in members.items():\n                    raw = directory / name\n                    if raw.is_symlink():\n                        raise ValueError(\"Invalid checkpoint file\")\n                    if raw.is_file():\n                        actual = raw.stat().st_size\n                    else:\n                        if reader is None:\n                            reader = self.layer_reader(archive, archive.stat())\n                        try:\n                            info = reader.getinfo(name)\n                        except KeyError:\n                            raise FileNotFoundError(name) from None\n                        # A truncated ZIP can retain plausible headers; ensure payload bounds too.\n                        if info.header_offset < 0 or info.header_offset + 30 + info.compress_size > reader.start_dir:\n                            raise zipfile.BadZipFile(\"Truncated ZIP member: \" + name)\n                        actual = info.file_size\n                    if actual != length:\n                        raise ValueError(\"Incomplete checkpoint file: \" + name)\n                    count += 1\n                    total += length\n            return dict(files=count, dataBytes=total)\n\n    def drop_layer_cache(self, directory, archive=None):\n        with self.write_lock:\n            self.close_layer_readers(directory, archive)\n            for key in list(self.layer_indexes):\n                if key[0].parent == directory and (archive is None or key[0] == archive):\n                    self.layer_index_entries -= len(self.layer_indexes.pop(key)[0])\n            for key in list(self.layer_cache):\n                if key[0].parent == directory and (archive is None or key[0] == archive):\n                    self.layer_cache_size -= len(self.layer_cache.pop(key))\n\n    def read_layer_block(self, directory, filename):\n        with self.write_lock:\n            archive = self.layer_archive(directory, filename)\n            # Reading an in-progress save is allowed, but forces the current ZIP to finish.\n            self.close_layer_writers(directory)\n            stat = archive.stat()\n            key = (archive, filename, stat.st_mtime_ns, stat.st_size)\n            if key in self.layer_cache:\n                self.layer_cache.move_to_end(key)\n                return self.layer_cache[key]\n            reader = self.layer_reader(archive, stat)\n            try:\n                info = reader.getinfo(filename)\n            except KeyError:\n                raise FileNotFoundError(filename) from None\n            if info.file_size > 1048576:\n                raise ValueError(\"Layer block exceeds maximum size\")\n            data = reader.read(info)  # Checks the member's CRC as well.\n            while self.layer_cache and (self.layer_cache_size + len(data) > LAYER_CACHE_BYTES or\n                                        len(self.layer_cache) >= LAYER_CACHE_BLOCKS):\n                _, old = self.layer_cache.popitem(last=False)\n                self.layer_cache_size -= len(old)\n            if len(data) <= LAYER_CACHE_BYTES:\n                self.layer_cache[key] = data\n                self.layer_cache_size += len(data)\n            return data\n\n    def replace_layer_member(self, archive, filename, data):\n        # Repeated PUT is uncommon; rebuild atomically instead of creating duplicate ZIP members.\n        with tempfile.NamedTemporaryFile(dir=archive.parent, delete=False) as temp:\n            temporary = Path(temp.name)\n        try:\n            with zipfile.ZipFile(temporary, \"w\", compression=zipfile.ZIP_DEFLATED,\n                                 compresslevel=1, allowZip64=True) as writer:\n                if archive.exists():\n                    with zipfile.ZipFile(archive, \"r\") as old:\n                        for info in old.infolist():\n                            if info.filename == filename:\n                                continue\n                            with old.open(info) as source, writer.open(info.filename, \"w\", force_zip64=True) as dest:\n                                shutil.copyfileobj(source, dest, 1048576)\n                writer.writestr(filename, data)\n            with temporary.open(\"r+b\") as stream:\n                os.fsync(stream.fileno())\n            os.replace(temporary, archive)\n            self.sync_directory(archive.parent)\n        finally:\n            if temporary.exists():\n                temporary.unlink()\n\n    def write_layer_block(self, directory, filename, data):\n        with self.write_lock:\n            archive = self.layer_archive(directory, filename)\n            self.drop_layer_cache(directory, archive)\n            # Blocks of one layer arrive together. Finish the preceding layer once,\n            # rather than rewriting a growing ZIP directory after every small block.\n            self.close_layer_writers(directory, except_path=archive)\n            writer = self.layer_writers.get(archive)\n            if writer is None:\n                writer = zipfile.ZipFile(archive, \"a\", compression=zipfile.ZIP_DEFLATED,\n                                         compresslevel=1, allowZip64=True)\n                self.layer_writers[archive] = writer\n            if filename in writer.NameToInfo or (directory / \"session.json\").exists():\n                self.close_layer_writers(directory)\n                self.replace_layer_member(archive, filename, data)\n            else:\n                writer.writestr(filename, data)\n                writer.fp.flush()\n                os.fsync(writer.fp.fileno())\n            # Legacy saves can still be read; a rewritten block now lives in its ZIP.\n            raw = directory / filename\n            if raw.exists():\n                raw.unlink()\n\n    def list_checkpoints(self):\n        base = self.root\n        if base is None:\n            return []\n        rows = []\n        try:\n            directories = list(base.glob(\"klotski-*\"))\n        except OSError:\n            return []\n        for directory in directories:\n            if directory.is_symlink() or not re.fullmatch(RUN_NAME, directory.name):\n                continue\n            target = directory / \"session.json\"\n            try:\n                stat = target.stat()\n                if target.is_symlink() or stat.st_size > 1048576:\n                    continue\n                signature = (stat.st_mtime_ns, stat.st_size, directory.stat().st_mtime_ns)\n                with self.write_lock:\n                    cached = self.checkpoint_cache.get(directory)\n                if cached and cached[0] == signature and time.monotonic() - cached[1] < 60:\n                    rows.append(dict(cached[2]))\n                    continue\n                meta = json.loads(target.read_text(encoding=\"utf-8\"))\n                if meta.get(\"format\") != \"KlotskiCheckpoint1\":\n                    continue\n                disk_bytes = data_bytes = 0\n                size_error = False\n                declared = meta.get(\"dataBytes\")\n                known_size = isinstance(declared, int) and declared >= 0\n                for file in directory.iterdir():\n                    if file.is_symlink() or not file.is_file():\n                        continue\n                    disk_bytes += file.stat().st_size\n                    if not known_size and LAYER_BLOCK.fullmatch(file.name):\n                        data_bytes += file.stat().st_size\n                    elif not known_size and re.fullmatch(r\"(?:forward|backward)-layer-[0-9]+\\.zip\", file.name):\n                        try:\n                            with self.write_lock:\n                                archive = self.layer_reader(file, file.stat())\n                                data_bytes += sum(i.file_size for i in archive.infolist() if LAYER_BLOCK.fullmatch(i.filename))\n                        except (OSError, zipfile.BadZipFile):\n                            size_error = True\n                if known_size:\n                    data_bytes = declared\n                elif size_error:\n                    data_bytes = None\n                row = dict(name=directory.name, title=meta.get(\"title\", \"Klotski\"), savedAt=meta.get(\"savedAt\"),\n                           depth=meta.get(\"depth\"), states=meta.get(\"states\"), dataBytes=data_bytes, diskBytes=disk_bytes)\n                if target.exists():\n                    with self.write_lock:\n                        self.checkpoint_cache[directory] = (signature, time.monotonic(), row)\n                    rows.append(dict(row))\n            except (OSError, ValueError, AttributeError):\n                continue\n        return sorted(rows, key=lambda row: str(row.get(\"savedAt\") or \"\"), reverse=True)\n\n    def delete_checkpoint(self, name, root=None):\n        with self.write_lock:\n            if not re.fullmatch(RUN_NAME, name):\n                raise ValueError(\"Invalid checkpoint name\")\n            base = root or self.root\n            if base is None:\n                raise ValueError(\"No data folder selected\")\n            directory = base / name\n            target = directory / \"session.json\"\n            if directory.is_symlink() or target.is_symlink() or not directory.is_dir() or not target.is_file():\n                raise ValueError(\"Not a saved checkpoint\")\n            if target.stat().st_size > 1048576 or json.loads(target.read_text(encoding=\"utf-8\")).get(\"format\") != \"KlotskiCheckpoint1\":\n                raise ValueError(\"Not a saved checkpoint\")\n            if any(path.parent == directory for path in self.layer_writers):\n                raise ValueError(tr(\"Сохранение ещё записывается.\", \"Checkpoint is still being written.\"))\n            self.drop_layer_cache(directory)\n            shutil.rmtree(directory)\n            self.checkpoint_cache.pop(directory, None)\n            if self.run_roots.get(name) == directory:\n                self.runs.discard(name)\n                self.run_roots.pop(name, None)\n            self.sync_directory(base)\n\n    @property\n    def log_file(self):\n        return self.log_path or (self.root / \"Klotski.log\" if self.root else None)\n\n    def set_log_file(self, filename):\n        with self.write_lock:\n            path = Path(filename).expanduser().absolute()\n            path = path.parent.resolve(strict=True) / path.name\n            if path.is_symlink():\n                raise ValueError(\"Log path must not be a symbolic link\")\n            with path.open(\"ab\") as stream:\n                stream.flush()\n                os.fsync(stream.fileno())\n            self.log_path = path\n\n    def append_log(self, data):\n        with self.write_lock:\n            target = self.log_file\n            if target is None or target.is_symlink():\n                raise ValueError(\"Invalid log path\")\n            if shutil.disk_usage(target.parent).free - len(data) - 65536 < RESERVE:\n                raise OSError(errno.ENOSPC, \"Not enough space for log\")\n            with target.open(\"ab\") as stream:\n                stream.write(data)\n                stream.flush()\n                os.fsync(stream.fileno())\n\n    def request_quit(self):\n        self.quit_requested.set()\n        self.stop()\n\n    @property\n    def active(self):\n        return self.thread is not None and self.thread.is_alive()\n\n    @property\n    def url(self):\n        return f\"http://127.0.0.1:{self.port}/\"\n\n    def start(self, folder):\n        if self.active:\n            return\n        self.error = \"\"\n        directory = Path(folder).expanduser().resolve(strict=True)\n        if not directory.is_dir():\n            raise NotADirectoryError(str(directory))\n        with tempfile.NamedTemporaryFile(dir=directory):\n            pass\n        server = LocalServer((\"127.0.0.1\", self.port), Layers)\n        self.runs.update(p.name for p in directory.glob(\"klotski-*\")\n                         if p.is_dir() and not p.is_symlink() and re.fullmatch(RUN_NAME, p.name))\n        for name in self.runs:\n            candidate = directory / name\n            if candidate.is_dir() and not candidate.is_symlink():\n                self.run_roots.setdefault(name, candidate)\n        self.root = server.root = directory\n        server.service = self\n        self.clients.clear()\n        server.runs = self.runs\n        self.port = server.server_port\n        server.timeout = 0.2\n        self.stop_requested.clear()\n        self.quit_requested.clear()\n\n        def listen():\n            try:\n                while not self.stop_requested.is_set():\n                    server.handle_request()\n            except Exception as exc:\n                self.error = str(exc)\n            finally:\n                server.server_close()\n                self.stop_requested.set()\n                if self.idle_thread:\n                    self.idle_thread.join()\n                try:\n                    self.close_layer_writers()\n                except Exception as exc:\n                    self.error = str(exc)\n                self.close_layer_readers()\n                self.layer_cache.clear()\n                self.layer_cache_size = 0\n                self.layer_indexes.clear()\n                self.layer_index_entries = 0\n\n        self.thread = threading.Thread(target=listen, name=\"Klotski HTTP\", daemon=True)\n        try:\n            self.idle_thread = threading.Thread(target=self.idle_index_archives, name=\"Klotski ZIP indexes\", daemon=True)\n            self.idle_thread.start()\n            self.thread.start()\n        except Exception:\n            self.stop_requested.set()\n            if self.idle_thread:\n                self.idle_thread.join()\n            server.server_close()\n            raise\n\n    def stop(self):\n        self.stop_requested.set()\n\n\ndef tray_main(initial_folder, initial_log=None):\n    import tkinter as tk\n    from tkinter import filedialog, messagebox, ttk\n    from PIL import Image, ImageDraw, ImageFont\n    import pystray\n\n    ui = tk.Tk()\n    ui.withdraw()\n    config = Path(os.environ.get(\"LOCALAPPDATA\", str(Path.home()))) / \"KlotskiDisk\" / \"folder.json\"\n    folder = initial_folder\n    saved_log = initial_log\n    try:\n        saved = json.loads(config.read_text(encoding=\"utf-8\"))\n        if isinstance(saved, str):\n            folder = folder or saved\n        elif isinstance(saved, dict):\n            folder = folder or saved.get(\"folder\")\n            saved_log = saved_log or saved.get(\"log_file\")\n    except (OSError, ValueError):\n        pass\n    service = Service()\n    if saved_log:\n        try:\n            service.set_log_file(saved_log)\n        except (OSError, ValueError) as exc:\n            service.error = str(exc)\n    commands = queue.Queue()\n    window = None\n    closing = False\n    choosing = False\n\n    def badge(color):\n        image = Image.new(\"RGBA\", (64, 64))\n        draw = ImageDraw.Draw(image)\n        draw.ellipse((1, 1, 62, 62), fill=color)\n        try:\n            font = ImageFont.truetype(str(Path(os.environ.get(\"WINDIR\", \"C:/Windows\")) / \"Fonts\" / \"arialbd.ttf\"), 41)\n            draw.text((32, 32), \"K\", font=font, anchor=\"mm\", fill=\"white\")\n        except OSError:\n            draw.line([(19,16),(19,48)], fill=\"white\", width=6)\n            draw.line([(45,16),(20,32),(45,48)], fill=\"white\", width=6)\n        return image\n\n    green, yellow, red = badge(\"#168347\"), badge(\"#e6ae18\"), badge(\"#bd3434\")\n    menu = pystray.Menu(\n        pystray.MenuItem(lambda _: tr(\"Запустить\", \"Start\"), lambda: commands.put(\"start\"), enabled=lambda _: not service.active and not choosing),\n        pystray.MenuItem(lambda _: tr(\"Остановить\", \"Stop\"), lambda: commands.put(\"stop\"), enabled=lambda _: service.active and not service.stop_requested.is_set()),\n        pystray.MenuItem(lambda _: tr(\"Состояние\", \"Status\"), lambda: commands.put(\"about\"), default=True),\n        pystray.Menu.SEPARATOR,\n        pystray.MenuItem(lambda _: tr(\"Выход\", \"Exit\"), lambda: commands.put(\"quit\")),\n    )\n    tray = pystray.Icon(\"KlotskiDisk\", yellow, \"Klotski Disk\", menu)\n    # Windows supports a detached tray loop. All Tk calls stay on its main thread.\n    tray.run_detached()\n    status = tk.StringVar()\n    address = tk.StringVar()\n    location = tk.StringVar()\n    log_location = tk.StringVar()\n    amounts = tk.StringVar()\n    run_button = None\n    pending_folder = None\n    saves_table = delete_save_button = None\n    saved_table_rows = {}\n    saves_scan_busy = saves_delete_busy = False\n    next_saves_scan = 0\n\n    def switch_language():\n        global LANG\n        nonlocal window, previous, next_sample\n        LANG = \"en\" if LANG == \"ru\" else \"ru\"\n        previous = None\n        next_sample = 0\n        if window is not None and window.winfo_exists():\n            window.destroy()\n        window = None\n        about()\n        tray.update_menu()\n\n    def about():\n        nonlocal window, run_button, saves_table, delete_save_button\n        if window is not None and window.winfo_exists():\n            window.deiconify()\n            window.lift()\n            return\n        window = tk.Toplevel(ui)\n        window.title(tr(\"Состояние — Klotski Disk\", \"Status \\u2014 Klotski Disk\"))\n        frame = ttk.Frame(window, padding=16)\n        frame.pack(fill=\"both\", expand=True)\n        heading = ttk.Frame(frame)\n        heading.pack(fill=\"x\")\n        ttk.Label(heading, text=\"Klotski Disk · 1.06\").pack(side=\"left\")\n        ttk.Button(heading, text=\"rus/eng\", command=switch_language).pack(side=\"right\")\n        ttk.Label(frame, text=tr(\"Локальный сервер временных слоёв BFS для Klotski.\", \"Local BFS storage server for Klotski.\")).pack(anchor=\"w\", pady=5)\n        ttk.Label(frame, textvariable=status, wraplength=420).pack(anchor=\"w\")\n        folder_row = ttk.Frame(frame)\n        folder_row.pack(fill=\"x\", pady=5)\n        ttk.Label(folder_row, textvariable=location, wraplength=340).pack(side=\"left\", fill=\"x\", expand=True)\n        ttk.Button(folder_row, text=tr(\"Изменить…\", \"Change\\u2026\"), command=choose_folder).pack(side=\"right\", padx=(8,0))\n        log_row = ttk.Frame(frame)\n        log_row.pack(fill=\"x\", pady=5)\n        ttk.Label(log_row, textvariable=log_location, wraplength=340).pack(side=\"left\", fill=\"x\", expand=True)\n        ttk.Button(log_row, text=tr(\"Изменить лог…\", \"Change log…\"), command=choose_log).pack(side=\"right\", padx=(8,0))\n        ttk.Label(frame, textvariable=amounts).pack(anchor=\"w\", pady=4)\n        address_row = ttk.Frame(frame)\n        address_row.pack(fill=\"x\")\n        ttk.Entry(address_row, textvariable=address, state=\"readonly\", width=48).pack(side=\"left\", fill=\"x\", expand=True)\n        def copy_address():\n            if address.get():\n                ui.clipboard_clear()\n                ui.clipboard_append(address.get())\n        ttk.Button(address_row, text=tr(\"Скопировать адрес\", \"Copy address\"), command=copy_address).pack(side=\"right\", padx=(8,0))\n        ttk.Label(frame, text=tr(\"Сохранения\", \"Saved searches\")).pack(anchor=\"w\", pady=(12,4))\n        table_frame = ttk.Frame(frame)\n        table_frame.pack(fill=\"both\", expand=True)\n        columns = (\"title\", \"date\", \"depth\", \"states\", \"data\", \"disk\")\n        saves_table = ttk.Treeview(table_frame, columns=columns, show=\"headings\", height=6, selectmode=\"browse\")\n        headings = (tr(\"Название\", \"Title\"), tr(\"Дата\", \"Date\"), tr(\"Глубина\", \"Depth\"),\n                    tr(\"Состояний\", \"States\"), tr(\"Данные, ГБ\", \"Data, GB\"), tr(\"На диске, ГБ\", \"Disk, GB\"))\n        for column, caption, width in zip(columns, headings, (220,145,70,105,100,110)):\n            saves_table.heading(column, text=caption)\n            saves_table.column(column, width=width, minwidth=60, anchor=\"w\" if column in (\"title\", \"date\") else \"e\")\n        scroll = ttk.Scrollbar(table_frame, orient=\"vertical\", command=saves_table.yview)\n        saves_table.configure(yscrollcommand=scroll.set)\n        saves_table.pack(side=\"left\", fill=\"both\", expand=True)\n        scroll.pack(side=\"right\", fill=\"y\")\n        actions = ttk.Frame(frame)\n        actions.pack(fill=\"x\", pady=5)\n        ttk.Button(actions, text=tr(\"Обновить\", \"Refresh\"), command=refresh_saves).pack(side=\"left\")\n        delete_save_button = ttk.Button(actions, text=tr(\"Удалить сохранение\", \"Delete saved search\"),\n                                       command=delete_selected_save, state=\"disabled\")\n        delete_save_button.pack(side=\"right\")\n        saves_table.bind(\"<<TreeviewSelect>>\", update_delete_save_button)\n        refresh_saves()\n        buttons = ttk.Frame(frame)\n        buttons.pack(fill=\"x\", pady=(14,0))\n        for column in range(3):\n            buttons.columnconfigure(column, weight=1, uniform=\"actions\")\n        run_button = ttk.Button(buttons, command=lambda: commands.put(\"stop\" if service.active else \"start\"))\n        run_button.grid(row=0, column=0, sticky=\"ew\", padx=(0,4))\n        ttk.Button(buttons, text=tr(\"Свернуть\", \"Minimize\"), command=window.withdraw).grid(row=0, column=1, sticky=\"ew\", padx=4)\n        ttk.Button(buttons, text=tr(\"Выйти\", \"Exit\"), command=lambda: commands.put(\"quit\")).grid(row=0, column=2, sticky=\"ew\", padx=(4,0))\n        update_run_button()\n        window.protocol(\"WM_DELETE_WINDOW\", window.withdraw)\n        window.lift()\n\n    def update_delete_save_button(event=None):\n        if delete_save_button is not None and delete_save_button.winfo_exists():\n            selected = saves_table is not None and saves_table.winfo_exists() and saves_table.selection()\n            delete_save_button.configure(state=\"normal\" if selected and not saves_delete_busy and not closing else \"disabled\")\n\n    def render_saves(rows):\n        nonlocal saved_table_rows\n        if saves_table is None or not saves_table.winfo_exists():\n            return\n        saved_table_rows = {row[\"name\"]: row for row in rows}\n        for key in saves_table.get_children():\n            if key not in saved_table_rows:\n                saves_table.delete(key)\n        for row in rows:\n            date = row.get(\"savedAt\") or \"\"\n            try:\n                date = datetime.fromisoformat(date.replace(\"Z\", \"+00:00\")).astimezone().strftime(\"%Y-%m-%d, %H:%M\")\n            except (ValueError, AttributeError):\n                pass\n            size = lambda value: \"—\" if value is None else f\"{value / 1e9:.3f}\"\n            values = (row[\"title\"], date, row.get(\"depth\") or 0, row.get(\"states\") or 0,\n                      size(row.get(\"dataBytes\")), size(row.get(\"diskBytes\")))\n            if saves_table.exists(row[\"name\"]):\n                saves_table.item(row[\"name\"], values=values)\n            else:\n                saves_table.insert(\"\", \"end\", iid=row[\"name\"], values=values)\n        update_delete_save_button()\n\n    def refresh_saves():\n        nonlocal saves_scan_busy, next_saves_scan\n        if closing or saves_scan_busy or saves_delete_busy or saves_table is None or not saves_table.winfo_exists():\n            return\n        saves_scan_busy = True\n        next_saves_scan = time.monotonic() + 5\n        root = service.root\n        def scan():\n            try:\n                commands.put((\"saved-list\", root, service.list_checkpoints(), None))\n            except Exception as exc:\n                commands.put((\"saved-list\", root, [], str(exc)))\n        threading.Thread(target=scan, name=\"Klotski saved searches\").start()\n\n    def delete_selected_save():\n        nonlocal saves_delete_busy\n        if saves_delete_busy or saves_table is None or not saves_table.selection():\n            return\n        name = saves_table.selection()[0]\n        row = saved_table_rows.get(name)\n        if row is None:\n            return\n        if not messagebox.askyesno(tr(\"Удалить сохранение\", \"Delete saved search\"),\n                tr(f\"Удалить сохранение «{row['title']}»?\", f\"Delete saved search '{row['title']}'?\"), parent=window):\n            return\n        saves_delete_busy = True\n        update_delete_save_button()\n        root = service.root\n        def remove():\n            try:\n                service.delete_checkpoint(name, root)\n                commands.put((\"save-deleted\", None))\n            except Exception as exc:\n                commands.put((\"save-deleted\", str(exc)))\n        threading.Thread(target=remove, name=\"Klotski delete checkpoint\").start()\n\n    def update_run_button():\n        if run_button is not None and run_button.winfo_exists():\n            stopping = service.active and service.stop_requested.is_set()\n            run_button.configure(text=tr(\"Остановить\", \"Stop\") if service.active else tr(\"Запустить\", \"Start\"),\n                                 state=\"disabled\" if closing or choosing or stopping else \"normal\")\n\n    def choose_folder():\n        nonlocal pending_folder, choosing\n        if choosing or closing or pending_folder:\n            return\n        choosing = True\n        try:\n            selected = filedialog.askdirectory(parent=window, title=tr(\"Папка для данных Klotski\", \"Klotski data folder\"), initialdir=folder or None)\n            if selected and str(Path(selected).resolve()) != str(service.root):\n                pending_folder = selected\n                service.stop()\n        finally:\n            choosing = False\n\n    def save_settings():\n        try:\n            config.parent.mkdir(parents=True, exist_ok=True)\n            config.write_text(json.dumps({\"folder\": str(service.root or folder) if service.root or folder else None,\n                                          \"log_file\": str(service.log_path) if service.log_path else None}), encoding=\"utf-8\")\n        except OSError as exc:\n            service.error = str(exc)\n\n    def choose_log():\n        nonlocal choosing, previous\n        if choosing or closing:\n            return\n        choosing = True\n        try:\n            current = service.log_file\n            selected = filedialog.asksaveasfilename(parent=window, title=tr(\"Файл журнала Klotski\", \"Klotski log file\"),\n                initialdir=str(current.parent) if current else None, initialfile=current.name if current else \"Klotski.log\",\n                defaultextension=\".log\", confirmoverwrite=False, filetypes=[(\"Log\", \"*.log\"), (tr(\"Все файлы\", \"All files\"), \"*.*\")])\n            if selected:\n                service.set_log_file(selected)\n                save_settings()\n                previous = None\n        except (OSError, ValueError) as exc:\n            service.error = str(exc)\n            previous = None\n        finally:\n            choosing = False\n\n    def start():\n        nonlocal folder, choosing\n        if service.active or choosing:\n            return\n        choosing = True\n        try:\n            if not folder or not Path(folder).is_dir():\n                folder = filedialog.askdirectory(parent=ui, title=tr(\"Папка для слоёв Klotski BFS\", \"Klotski BFS storage folder\"))\n            if not folder:\n                service.error = tr(\"Папка не выбрана.\", \"No folder selected.\")\n                return\n            service.start(folder)\n            save_settings()\n        except (OSError, ValueError) as exc:\n            service.error = str(exc)\n            if service.root is None:\n                folder = None\n            about()\n        finally:\n            choosing = False\n\n    previous = None\n    next_sample = 0\n    free = None\n    def poll():\n        nonlocal closing, previous, next_sample, free, pending_folder, folder, saves_scan_busy, saves_delete_busy, next_saves_scan\n        if service.quit_requested.is_set():\n            closing = True\n            service.stop()\n        while not commands.empty():\n            action = commands.get_nowait()\n            if isinstance(action, tuple):\n                if action[0] == \"saved-list\":\n                    saves_scan_busy = False\n                    if action[1] == service.root:\n                        render_saves(action[2])\n                        if action[3]:\n                            service.error = action[3]\n                elif action[0] == \"save-deleted\":\n                    saves_delete_busy = False\n                    if action[1]:\n                        messagebox.showerror(tr(\"Удаление сохранения\", \"Delete saved search\"), action[1], parent=window)\n                    next_saves_scan = 0\n                    refresh_saves()\n                continue\n            if action == \"quit\":\n                closing = True\n                service.stop()\n            elif not closing:\n                if action == \"start\":\n                    start()\n                elif action == \"stop\":\n                    service.stop()\n                elif action == \"about\":\n                    about()\n        if pending_folder and not service.active and not closing:\n            folder = pending_folder\n            pending_folder = None\n            start()\n        update_run_button()\n        active = service.active\n        running = active and not service.stop_requested.is_set()\n        now = time.monotonic()\n        if now >= next_sample:\n            next_sample = now + 1\n            try:\n                free = shutil.disk_usage(service.root).free if service.root else None\n            except OSError:\n                free = None\n            disk = \"—\" if free is None else f\"{free / 2**30:.2f} GiB\"\n            amounts.set(tr(f\"Принято за запуск: {service.uploaded:,} байт   ·   Свободно: {disk}\", f\"Received: {service.uploaded:,} bytes   ·   Free: {disk}\"))\n        connected = any(now - last < 120 for last in service.clients.copy().values())\n        low = free is not None and free <= RESERVE\n        state = (active, running, service.error, folder, connected, low)\n        if state != previous:\n            previous = state\n            message = (service.error or (tr(\"Резерв диска: 5 ГиБ\", \"Disk reserve: 5 GiB\") if running and low else\n                       tr(\"Апплет подключён\", \"Applet connected\") if running and connected else tr(\"Ожидание подключения\", \"Waiting for connection\") if running else\n                       tr(\"Останавливается…\", \"Stopping\\u2026\") if active else tr(\"Остановлен\", \"Stopped\")))\n            status.set(message)\n            address.set(service.url if running else \"\")\n            log_location.set(tr(\"Лог: \", \"Log: \") + str(service.log_file or \"—\"))\n            location.set(tr(\"Папка: \", \"Folder: \") + (str(service.root or folder) if service.root or folder else tr(\"не выбрана\", \"not selected\")))\n            tray.icon = (green if connected else yellow) if running and not service.error and not low else red\n            tray.title = (\"Klotski Disk · \" + message)[:63]\n            tray.update_menu()\n        if not closing and time.monotonic() >= next_saves_scan:\n            refresh_saves()\n        if closing and not active and not saves_scan_busy and not saves_delete_busy:\n            ui.quit()\n        else:\n            ui.after(150, poll)\n\n    commands.put(\"start\")\n    commands.put(\"about\")\n    ui.after(0, poll)\n    try:\n        ui.mainloop()\n    finally:\n        service.stop()\n        tray.stop()\n        ui.destroy()\n\n\ndef main():\n    instance = acquire_instance()\n    if instance is None:\n        if os.name == \"nt\":\n            import ctypes\n            ctypes.windll.user32.MessageBoxW(None, tr(\"KlotskiDisk уже запущен.\", \"KlotskiDisk is already running.\"), \"KlotskiDisk\", 64)\n        return\n    if os.name == \"nt\":\n        import winsound\n        winsound.MessageBeep(winsound.MB_ICONASTERISK)\n    args = sys.argv[1:]\n    log_file = None\n    if \"--log-file\" in args:\n        index = args.index(\"--log-file\")\n        if index + 1 >= len(args):\n            raise ValueError(\"--log-file requires a file path\")\n        log_file = args[index + 1]\n        del args[index:index + 2]\n    console = \"--console\" in args\n    args = [arg for arg in args if arg != \"--console\"]\n    if len(args) > 1:\n        raise ValueError('Usage: KlotskiDisk_1.06.py [DIRECTORY] [--console] [--log-file FILE]')\n    folder = args[0] if args else None\n    if os.name == \"nt\" and not console:\n        tray_main(folder, log_file)\n        return\n    if not folder:\n        from tkinter import Tk, filedialog\n        window = Tk()\n        window.withdraw()\n        folder = filedialog.askdirectory(title=\"Klotski BFS\")\n        window.destroy()\n    if not folder:\n        return\n    service = Service()\n    if log_file:\n        service.set_log_file(log_file)\n    service.start(folder)\n    print(service.url, flush=True)\n    print(f\"Folder: {service.root} | Free: {shutil.disk_usage(service.root).free / 2**30:.1f} GiB\", flush=True)\n    try:\n        while service.active:\n            service.thread.join(0.2)\n    except KeyboardInterrupt:\n        service.stop()\n        service.thread.join()\n\n\nif __name__ == \"__main__\":\n    main()\n";
     const url = URL.createObjectURL(new Blob([script],{type:'application/octet-stream'}));
     const link = document.createElement('a');
     link.href = url;
@@ -15357,6 +15504,7 @@ self.onmessage = async function (e) {
   const printView = document.getElementById('printView');
   const printForm = document.getElementById('printForm');
   const printStatus = document.getElementById('printStatus');
+  const printWarning = document.getElementById('printWarning');
   const printDownload = document.getElementById('printDownload');
   const printStep = document.getElementById('printStep');
   const printPreview = document.getElementById('printPreview');
@@ -16975,7 +17123,7 @@ self.onmessage = async function (e) {
   function printLayoutBounds(layout,mode) {
     return mode==='bed' ? [0,0,layout.width,layout.height] : mode==='closed' ? layout.closedBounds : layout.assembledBounds;
   }
-  function drawPrintPlan(layout, settings, mode) {
+  function drawPrintPlan(layout, settings, mode, canvas=printPreview) {
     const assembled=mode===true || mode==='assembled' || mode==='closed';
     const parts=layout.parts.filter(part=>mode!=='closed' || part.kind!=='tile');
     if (mode==='closed') parts.sort((a,b)=>(a.kind==='lid')-(b.kind==='lid'));
@@ -16983,8 +17131,8 @@ self.onmessage = async function (e) {
     const width=right-left,height=top-bottom;
     const scale=Math.min(760/width,480/height,12);
     const columns=Math.ceil(width*scale),rows=Math.ceil(height*scale);
-    printPreview.width=columns;printPreview.height=rows;
-    const ctx=printPreview.getContext('2d'),pixels=ctx.createImageData(columns,rows),rgba=pixels.data;
+    canvas.width=columns;canvas.height=rows;
+    const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(columns,rows),rgba=pixels.data;
     for (let k=0;k<rgba.length;k+=4) { rgba[k]=32;rgba[k+1]=38;rgba[k+2]=49;rgba[k+3]=255; }
     for (const part of parts) {
       const [x,y]=!assembled ? part.offset : part.kind==='lid' && mode==='closed' ? [0,0] : part.assembledOffset;
@@ -17043,7 +17191,7 @@ self.onmessage = async function (e) {
         ctx.restore();
       }
     }
-    printPreview.hidden=false;
+    canvas.hidden=false;
   }
 
   const printPreviewMode=document.getElementById('printPreviewMode');
@@ -17074,6 +17222,12 @@ self.onmessage = async function (e) {
   }
   const printLayoutMode=()=>printPreviewMode.value;
 
+  function showPrintWarning(message) {
+    printWarning.textContent=printMessage('Предупреждение: ','Warning: ')+message+
+      (!printPreview.hidden ? printMessage(' Показан последний корректный вариант.',' Showing the last valid layout.') : '');
+    printWarning.hidden=false;
+  }
+
   function refreshPrintPreview() {
     if (printWorker) return;
     updatePrint3DButton();
@@ -17083,7 +17237,13 @@ self.onmessage = async function (e) {
       const closedOption=printPreviewMode.querySelector('[value="closed"]');
       closedOption.hidden=closedOption.disabled=settings.lid!=='hinged' && settings.lid!=='sliding';
       if (closedOption.disabled && printLayoutMode()==='closed') printPreviewMode.value='assembled';
-      drawPrintPlan(layout,settings,printLayoutMode());
+      // Draw transactionally: an invalid label/geometry must not erase the last view.
+      const canvas=document.createElement('canvas');
+      drawPrintPlan(layout,settings,printLayoutMode(),canvas);
+      printPreview.width=canvas.width;printPreview.height=canvas.height;
+      printPreview.getContext('2d').drawImage(canvas,0,0);
+      printPreview.hidden=false;
+      printWarning.hidden=true;printWarning.textContent='';
       printViewer?.setMode(printLayoutMode());
       const mode=printLayoutMode();
       const count=layout.parts.filter(part=>printPartPlacement(part,layout,mode)).length;
@@ -17095,12 +17255,13 @@ self.onmessage = async function (e) {
         : printMessage(' · Нет свободных клеток для фиксатора',' · No empty cells for a retainer');
       printDownload.disabled=printStep.disabled=false;printShow3D.disabled=false;
     } catch (error) {
-      printPreview.hidden=true;printStatus.textContent=error.message;
+      showPrintWarning(error.message);
       printDownload.disabled=printStep.disabled=true;printShow3D.disabled=!print3DEnabled;
     }
   }
-  function invalidatePrintModel() {
-    printModel=null;printViewer?.clear();printReset3D.disabled=true;
+  function invalidatePrintModel(keepPreview=false) {
+    printModel=null;
+    if(!keepPreview) {printViewer?.clear();printReset3D.disabled=true;}
   }
 
   function closePrintSpace() {
@@ -17123,7 +17284,7 @@ self.onmessage = async function (e) {
     window.scrollTo(0,0);
   });
   printForm.addEventListener('input', () => {
-    invalidatePrintModel();
+    invalidatePrintModel(true);
     if (!printPreviewFrame) printPreviewFrame=requestAnimationFrame(()=>{
       printPreviewFrame=0;
       if (appMode==='print') refreshPrintPreview();
@@ -17213,13 +17374,13 @@ self.onmessage = async function (e) {
       printWorkerAction=action;
       const generation=++printGeneration;
       function finish(message) {
-        if (message && action==='view') setPrint3DEnabled(false);
+        if (message && action==='view' && printReset3D.disabled) setPrint3DEnabled(false);
         printWorker.terminate();printWorker=null;
         document.getElementById('printFields').disabled=false;
         refreshPrintPreview();
         if (message) {
           showPrintDownloadProgress(null);
-          printStatus.textContent=message;
+          showPrintWarning(message);
         }
       }
       printWorker.onmessage=({data})=>{
@@ -17255,8 +17416,8 @@ self.onmessage = async function (e) {
       printWorker?.terminate();printWorker=null;
       if (action==='download') showPrintDownloadProgress(null);
       document.getElementById('printFields').disabled=false;
-      if (action==='view') setPrint3DEnabled(false);
-      refreshPrintPreview();printStatus.textContent=error.message;
+      if (action==='view' && printReset3D.disabled) setPrint3DEnabled(false);
+      refreshPrintPreview();showPrintWarning(error.message);
     } finally { if (workerUrl) URL.revokeObjectURL(workerUrl); }
   }
   printDownload.addEventListener('click',()=>buildOrUsePrintModel('download'));
