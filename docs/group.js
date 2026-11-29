@@ -33,6 +33,10 @@ window.BOARD_DESCRIPTIONS = [
         Description: 'Puzzles from Osanori Yamamoto : <a target="_blank" href="https://www.facebook.com/profile.php?id=100009283240627">www.facebook.com</a>' 
     },
     { 
+        Group: 'Andrey Yerashkevich', 
+        Description: 'Puzzles from Andrey Yerashkevich' 
+    },
+    { 
         Group: 'Vlaidmir Yaroslavskiy', 
         Description: 'Puzzles from Vlaidmir Yaroslavskiy' 
     },
