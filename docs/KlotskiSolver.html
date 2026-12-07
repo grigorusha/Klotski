@@ -19,7 +19,7 @@
     -webkit-tap-highlight-color: transparent;
     user-select: none; -webkit-user-select: none;
   }
-  @media (max-width: 640px) { body { padding: 12px 0.5cm; } }
+  @media (max-width: 640px), (pointer: coarse) { body { padding: 12px 0.5cm; } }
   input, textarea, select,
   .solver-status, .title, .about-block, .about-block a,
   .level-text, .manual-paste, .manual-paste__textarea, .manual-paste__hint,
@@ -206,6 +206,8 @@
   .stat__label { display: block; font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--sub); }
   .stat__value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .board { --board-cols: 4; --board-rows: 5; position: relative; width: 100%; max-height: 78vh; margin: 0 auto; aspect-ratio: var(--board-cols) / var(--board-rows); touch-action: none; transform-origin: center center; }
+  #board { max-width: 100%; max-height: none; flex: 0 0 auto; }
+  .app, .game-view { min-width: 0; }
   @keyframes boardAppear { 0%{transform:scale(0);opacity:0} 55%{transform:scale(1.04);opacity:1} 100%{transform:scale(1);opacity:1} }
   .board__inner { position: absolute; inset: 0; touch-action: none; }
   .board-contour-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 0; filter: drop-shadow(0 14px 28px rgba(0,0,0,.55)); }
@@ -683,6 +685,21 @@
   .color-palette__row--marker-controls { flex-wrap: wrap; }
   .marker-scale-controls { display: inline-flex; align-items: center; gap: 3px; }
   .marker-scale-value { min-width: 4ch; margin: 0; text-align: center; font-variant-numeric: tabular-nums; }
+  .color-palette__row--marker-editor { flex-wrap: nowrap; gap: 6px; }
+  .palette-marker-field { display: flex; flex: 0 0 auto; align-items: center; min-width: 0; gap: 4px; }
+  .palette-marker-input { width: calc(10ch + 14px); flex: 0 0 auto; min-width: 0; height: 28px; padding: 3px 6px; border: 1px solid rgba(255,255,255,.25); border-radius: 6px; background: #fff; color: #20252b; font: 12.5px monospace; user-select: text; }
+  .palette-marker-input[aria-invalid="true"] { border-color: #f66; outline: 1px solid #f66; }
+  .color-palette__row--marker-editor .marker-scale-controls { flex: 0 0 auto; }
+  @media (max-width: 640px), (pointer: coarse) {
+    .color-palette__row--icons { display: grid; grid-template-columns: repeat(14,minmax(0,1fr)); gap: 3px 2px; }
+    .color-palette__row--icons .color-palette-sep, .color-palette__row--icons .palette-arrow-gap { display: none; }
+    .color-palette__row.color-palette__row--icons .dir-swatch { width: 100%; max-width: 22px; min-width: 0; justify-self: center; }
+    .color-palette__row--icons .dir-swatch svg { max-width: 100%; }
+    .color-palette__row--letters { display: grid; grid-template-columns: repeat(13,minmax(0,1fr)); }
+    .color-palette__row--letters > .palette-row-label { grid-column: 1 / -1; }
+    .color-palette__row--letters > .palette-label-btn { width: 100%; max-width: 18px; min-width: 0; justify-self: center; }
+    .palette-marker-input { font-size: 16px; }
+  }
   .color-swatch { width: 30px; height: 30px; border-radius: 8px; cursor: pointer; border: 2px solid transparent; transition: transform .1s, border-color .15s; box-shadow: inset 0 2px 0 rgba(255,255,255,.25), inset 0 -3px 6px rgba(0,0,0,.3); }
   .color-swatch:hover { transform: scale(1.1); }
   .color-swatch.active { border-color: var(--gold); transform: scale(1.12); }
@@ -1056,7 +1073,7 @@
     </div>
 
     <div class="about-block" id="aboutBlock">
-      <div class="about-block__title"><span data-ruseng="aboutTitle">О ПРОГРАММЕ :</span> <span id="appVersion" class="app-version">Klotski (v4.30)</span></div>
+      <div class="about-block__title"><span data-ruseng="aboutTitle">О ПРОГРАММЕ :</span> <span id="appVersion" class="app-version">Klotski (v4.34)</span></div>
       <div data-ruseng="developersLabel">Разработчики: Deepseek + Grigorusha - <a href="https://github.com/grigorusha" target="_blank" rel="noopener">https://github.com/grigorusha</a></div>
       <div class="about-block__authors">
         <div class="about-block__authors-label" data-ruseng="authorsLabel">Авторские головоломки:</div>
@@ -1645,7 +1662,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '4.30';
+  const APP_VERSION = '4.34';
   const DISK_HELPER_VERSION = '1.06';
   let diskLogTarget=null, diskLogBusy=false, diskLogWarned=false;
   const diskLogQueue=[];
@@ -2119,7 +2136,7 @@
       markerScaleLabel: 'Размер',
       markerScaleUp: 'Увеличить маркер на 10%',
       markerScaleDown: 'Уменьшить маркер на 10%',
-      labelNewlineTitle: 'Новая строка',
+      labelNewlineTitle: 'Новая строка', markerTextLabel: 'Содержимое плитки', markerTextHint: 'Содержимое плитки в текстовом формате: \\i{star}, \\s — пробел, \\n — новая строка', markerTextInvalid: 'Некорректная запись маркера. Двухстороннюю стрелку нельзя совмещать с другими маркерами вне Rush Hour.',
       labelSpaceTitle: 'Пробел',
       prevLevelTitle: 'Предыдущий уровень', nextLevelTitle: 'Следующий уровень',
       selectLevelTitle: 'Выбрать уровень', openGalleryTitle: 'Открыть галерею',
@@ -2221,7 +2238,7 @@
       parserExpectedGoalRows: 'Ожидалось %1 строк цели, найдено %2',
       tooManyTiles: 'Слишком много плиток',
       sortGroupsLabel: 'Сортировка групп:',
-      sortBoardsLabel: 'Сортировка досок:',
+      sortBoardsLabel: 'Сортировка досок:', sortBoardSize: 'По размеру',
       sortDefault: 'По умолчанию', sortName: 'Наименование', sortBoardName: 'Название', sortSize: 'Размер', sortSteps: 'Количество шагов',
       sortLabel: 'Сортировка:',
       aboutTitle: 'О ПРОГРАММЕ :',
@@ -2601,7 +2618,7 @@
       markerScaleLabel: 'Size',
       markerScaleUp: 'Increase marker size by 10%',
       markerScaleDown: 'Decrease marker size by 10%',
-      labelNewlineTitle: 'New line',
+      labelNewlineTitle: 'New line', markerTextLabel: 'Tile contents', markerTextHint: 'Tile contents in text format: \\i{star}, \\s for a space, \\n for a new line', markerTextInvalid: 'Invalid marker syntax. A bidirectional arrow cannot be combined with other markers outside Rush Hour.',
       labelSpaceTitle: 'Space',
       prevLevelTitle: 'Previous level', nextLevelTitle: 'Next level',
       selectLevelTitle: 'Select level', openGalleryTitle: 'Open gallery',
@@ -2703,7 +2720,7 @@
       parserExpectedGoalRows: 'Expected %1 goal board rows, found %2',
       tooManyTiles: 'Too many tiles',
       sortGroupsLabel: 'Sort groups:',
-      sortBoardsLabel: 'Sort boards:',
+      sortBoardsLabel: 'Sort boards:', sortBoardSize: 'Size',
       sortDefault: 'Default', sortName: 'Name', sortBoardName: 'Name', sortSize: 'Size', sortSteps: 'Number of moves',
       sortLabel: 'Sort:',
       aboutTitle: 'ABOUT :',
@@ -2745,7 +2762,7 @@
   let COLS = 4, ROWS = 5;
   let CELLS = COLS * ROWS;
   const MIN_SIZE = 2;
-  const MAX_SIZE = 20;
+  const MAX_SIZE = 25;
 
   const LEVEL_KEY              = 'ryzhiy-osel-level-v1';
   const USER_LEVELS_KEY        = 'ryzhiy-osel-user-levels-v1';
@@ -2765,7 +2782,7 @@
   let galleryFilter = 0;
   let gallerySearchWords = [];
   let gallerySearchTimer = 0;
-  try { const bs = safeGetItem(GALLERY_SORT_KEY); if (bs === 'default' || bs === 'name' || bs === 'steps') boardSortMode = bs; } catch (e) {}
+  try { const bs = safeGetItem(GALLERY_SORT_KEY); if (bs === 'default' || bs === 'name' || bs === 'steps' || bs === 'size') boardSortMode = bs; } catch (e) {}
   try { const gs = safeGetItem(GALLERY_GROUP_SORT_KEY); if (gs === 'default' || gs === 'name' || gs === 'size') gallerySortMode = gs; } catch (e) {}
 
   const R  = 0.14, RJ = 0.18, INNER = 0.035;
@@ -3291,9 +3308,9 @@
   // Preserve the original first 35 identifiers; extend without case folding.
   const LETTER_POOL = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789αβγδεζηθικλμνξοπρστυφχψωςΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩabcdefghijklmnopqrstuvwxyz')
     .filter(ch => ch !== BLOCK_LETTER);
-  // A 20×20 board can contain 400 individual pieces. Use single Unicode letters
+  // A 25×25 board can contain 625 individual pieces. Use single Unicode letters
   // for the remaining identifiers, rather than introducing multi-cell tokens.
-  for (let code = 0x0100; LETTER_POOL.length < MAX_SIZE * MAX_SIZE && code <= 0x024F; code++) {
+  for (let code = 0x0100; LETTER_POOL.length < MAX_SIZE * MAX_SIZE && code <= 0x052F; code++) {
     const ch = String.fromCodePoint(code);
     if (/^\p{L}$/u.test(ch) && !LETTER_POOL.includes(ch)) LETTER_POOL.push(ch);
   }
@@ -4367,11 +4384,33 @@
     return grid;
   }
   let maskRaf = null;
+  function fitGameBoardToViewport() {
+    if(appMode!=='game' || gameViewEl.hidden) return;
+    const controls=document.getElementById('searchControls');
+    const documentTop=element=>{
+      let top=0;
+      for(let node=element;node;node=node.offsetParent) top+=node.offsetTop;
+      return top;
+    };
+    // Measure layout offsets, which stay stable during the board's appearance animation.
+    const top=documentTop(boardEl);
+    const following=documentTop(controls)+controls.offsetHeight-top-boardEl.offsetHeight;
+    const viewport=window.visualViewport?.height || window.innerHeight;
+    const padding=parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+    const height=Math.max(24,viewport-top-following-padding-8);
+    const width=Math.max(1,Math.floor(Math.min(gameViewEl.clientWidth,height*COLS/ROWS)));
+    const boardHeight=width*ROWS/COLS;
+    if(Math.abs(parseFloat(boardEl.style.width)-width)>0.1 || !boardEl.style.width) boardEl.style.width=width+'px';
+    if(Math.abs(parseFloat(boardEl.style.height)-boardHeight)>0.1 || !boardEl.style.height) boardEl.style.height=boardHeight+'px';
+  }
   function scheduleMaskUpdate() {
     if (maskRaf) return;
     maskRaf = requestAnimationFrame(() => {
       maskRaf = null;
-      if (appMode === 'game') { if (typeof updateGameBoardMask === 'function') updateGameBoardMask(); }
+      if (appMode === 'game') {
+        fitGameBoardToViewport();
+        if (typeof updateGameBoardMask === 'function') updateGameBoardMask();
+      }
       else if (appMode === 'editor') { if (typeof updateEditorBoardMasks === 'function') updateEditorBoardMasks(); }
     });
   }
@@ -6740,6 +6779,9 @@
   /* UI */
   const appEl = document.getElementById('app');
   const gameViewEl = document.getElementById('gameView');
+  const gameBoardFitObserver=new ResizeObserver(()=>{if(appMode==='game') scheduleMaskUpdate();});
+  gameBoardFitObserver.observe(appEl);
+  window.visualViewport?.addEventListener('resize',scheduleMaskUpdate);
   const editorViewEl = document.getElementById('editorView');
   const galleryViewEl = document.getElementById('galleryView');
   const boardEl = document.getElementById('board');
@@ -9045,6 +9087,79 @@
     btn.addEventListener('click', e => { e.preventDefault(); clearAllEditorSymbols(); });
     return btn;
   }
+  function editorMarkerText() {
+    return escapeLabelForText(expandMarkerLabel(editor.activeLabel,editor.activeDir,editor.rushHour ? null : editor.activeDmove));
+  }
+  function parseEditorMarkerText(text) {
+    const invalid=()=>{throw new Error(t('markerTextInvalid'));};
+    const rest=text.replace(/\\(?:i\{([A-Za-z0-9]+)\}|[bns]|i(?!\{))/g,(token,id)=>{
+      if(id && !MARKER_ICON_IDS.includes(id)) invalid();
+      return '';
+    });
+    if(rest.includes('\\')) invalid();
+    let label=unescapeLabelFromText(text);
+    label=label.replaceAll(ICON_LABEL_MARKER,markerIconChar(editor.activeDir,editor.rushHour ? null : editor.activeDmove));
+    const chars=Array.from(label), moves=chars.filter(ch=>['moveH','moveV'].includes(markerIconId(ch)));
+    if(moves.length>1) invalid();
+    let dmove=editor.rushHour ? editor.activeDmove : null;
+    if(moves.length) {
+      dmove=markerIconId(moves[0])==='moveH' ? 'h' : 'v';
+      if(!editor.rushHour) {
+        if(chars.filter(ch=>ch.trim()).length!==1) invalid();
+        label=label.replace(moves[0],ICON_LABEL_MARKER);
+        return {dir:null,dmove,label:label===ICON_LABEL_MARKER ? '' : label};
+      }
+      label=label.replace(moves[0],'');
+    }
+    const content=Array.from(label).filter(ch=>ch.trim());
+    const single=content.length===1 ? markerIconId(content[0]) : null;
+    if(single) {
+      label=label.replace(content[0],ICON_LABEL_MARKER);
+      return {dir:single,dmove,label:label===ICON_LABEL_MARKER ? '' : label};
+    }
+    return {dir:null,dmove,label};
+  }
+  function makeMarkerTextField() {
+    const group=document.createElement('div');group.className='palette-marker-field';
+    const input=document.createElement('input');
+    input.id='editorMarkerText'; input.type='text'; input.className='palette-marker-input';
+    input.value=editorMarkerText(); input.placeholder=t('markerTextLabel'); input.title=t('markerTextHint');
+    input.setAttribute('aria-label',t('markerTextLabel'));
+    input.autocomplete='off';input.spellcheck=false;input.autocapitalize='off';
+    const list=editor.selectedBoard==='target' ? editor.targetPieces : editor.startPieces;
+    const selected=list.find(piece=>piece.id===editor.selectedId);
+    input.disabled=!!selected && !!SHAPES[selected.shape]?.fixed;
+    const apply=()=>{
+      const text=input.value,start=input.selectionStart,end=input.selectionEnd;
+      let next;
+      try {next=parseEditorMarkerText(text);}
+      catch(error) {input.setAttribute('aria-invalid','true');return false;}
+      editor.activeDir=next.dir;editor.activeDmove=next.dmove;editor.activeLabel=next.label;
+      applyEditorAppearance();
+      const current=document.getElementById('editorMarkerText');
+      if(current) {
+        // Palette redraws must not interrupt typing or move the caret.
+        const accepted=editor.activeDir===next.dir && editor.activeDmove===next.dmove && editor.activeLabel===next.label;
+        current.value=accepted ? text : editorMarkerText();
+        current.focus({preventScroll:true});current.setSelectionRange(start,end);
+      }
+      return true;
+    };
+    input.addEventListener('input',event=>{if(!event.isComposing && !input._composing) apply();});
+    input.addEventListener('compositionstart',()=>{input._composing=true;});
+    input.addEventListener('compositionend',()=>{input._composing=false;apply();});
+    input.addEventListener('keydown',event=>{
+      if(event.key==='Enter') {event.preventDefault();if(!apply()) showToast(t('markerTextInvalid'),true);}
+      if(event.key==='Escape') {event.preventDefault();event.stopPropagation();input.value=editorMarkerText();input.removeAttribute('aria-invalid');input.blur();}
+    });
+    input.addEventListener('blur',()=>{
+      if(input.isConnected && input.getAttribute('aria-invalid')==='true') {
+        showToast(t('markerTextInvalid'),true);input.value=editorMarkerText();input.removeAttribute('aria-invalid');
+      }
+    });
+    group.append(input,makeLabelClearButton());
+    return group;
+  }
   function makeMarkerScaleControls() {
     const group = document.createElement('div');
     group.className = 'marker-scale-controls';
@@ -9422,7 +9537,7 @@
     colorPaletteEl.appendChild(row2);
 
     const row3 = document.createElement('div');
-    row3.className = 'color-palette__row color-palette__row--chars';
+    row3.className = 'color-palette__row color-palette__row--chars color-palette__row--letters';
     const lbl3 = document.createElement('span');
     lbl3.className = 'palette-row-label';
     lbl3.textContent = t('labelRowTitle');
@@ -9439,11 +9554,13 @@
     row4.appendChild(makeLabelButton(' '));
     row4.appendChild(makeNewlineButton());
     row4.appendChild(makeNextSymbolRegionButton());
-    row4.appendChild(makeLabelClearButton());
     const sepClearAll = document.createElement('div'); sepClearAll.className = 'color-palette-sep'; row4.appendChild(sepClearAll);
     row4.appendChild(makeClearAllSymbolsButton());
-    row4.appendChild(makeMarkerScaleControls());
     colorPaletteEl.appendChild(row4);
+    const markerRow=document.createElement('div');
+    markerRow.className='color-palette__row color-palette__row--marker-editor';
+    markerRow.append(makeMarkerTextField(),makeMarkerScaleControls());
+    colorPaletteEl.appendChild(markerRow);
 
     const hint = document.createElement('p');
     hint.className = 'editor-subhint';
@@ -10812,6 +10929,24 @@
     return items.reduce((n, item) => n + (gallerySolutionLength(item.level) ? 0 : 1), 0);
   }
 
+  const galleryBoardCellCounts=new WeakMap();
+  function galleryPlayableCellCount(level) {
+    const cached=galleryBoardCellCounts.get(level);
+    if(cached && cached.text===level.text) return cached.count;
+    const parsed=getGalleryParsedLevel(level);
+    let count=Number.MAX_SAFE_INTEGER;
+    if(parsed) {
+      const blocked=new Set();
+      for(const piece of parsed.startPieces) {
+        const shape=SHAPES[piece.shape];
+        if(!shape || !shape.fixed) continue;
+        for(const [x,y] of shape.cells) blocked.add((piece.y+y)*parsed.cols+piece.x+x);
+      }
+      count=parsed.cols*parsed.rows-blocked.size;
+    }
+    galleryBoardCellCounts.set(level,{text:level.text,count});
+    return count;
+  }
   function makeBoardSortFn() {
     const collator = (typeof Intl !== 'undefined' && Intl.Collator)
       ? new Intl.Collator(LANG === 'ru' ? 'ru' : 'en', { numeric: true, sensitivity: 'base' })
@@ -10822,6 +10957,7 @@
         if (collator) return collator.compare(na, nb);
         return String(na).localeCompare(String(nb), undefined, { numeric: true, sensitivity: 'base' });
       }
+      if (boardSortMode === 'size') return galleryPlayableCellCount(a.level)-galleryPlayableCellCount(b.level) || a.globalIdx-b.globalIdx;
       if (boardSortMode === 'steps') {
         const sa = parseLevelStepSafe(a.level.text), sb = parseLevelStepSafe(b.level.text);
         if (sa === 0 && sb === 0) return a.globalIdx - b.globalIdx;
@@ -12448,7 +12584,7 @@
     boardSortItem.appendChild(boardSortLbl);
     const boardSelect = document.createElement('select');
     boardSelect.className = 'settings-select';
-    for (const opt of [['default', t('sortDefault')], ['name', t('sortBoardName')], ['steps', t('sortSteps')]]) {
+    for (const opt of [['default', t('sortDefault')], ['name', t('sortBoardName')], ['steps', t('sortSteps')], ['size', t('sortBoardSize')]]) {
       const o = document.createElement('option');
       o.value = opt[0]; o.textContent = opt[1];
       if (boardSortMode === opt[0]) o.selected = true;
@@ -15638,7 +15774,6 @@ self.onmessage = async function (e) {
   // Wrap long inscriptions to keep the box width tied to the board.
   function prepareTrayInscription(text,mode,width,settings) {
     if (!text || mode==='off') return null;
-    if(mode==='inlay' && settings.lid==='off') mode='recessed';
     const fontSize=settings.fontSize || 0;
     const label={text,mode,face:'top',font:settings.font || 'Arial',fontSize,letterSpacing:settings.letterSpacing ?? 0.3};
     const ctx=document.createElement('canvas').getContext('2d');
@@ -15681,7 +15816,7 @@ self.onmessage = async function (e) {
         continue;
       }
       const tile = {
-        kind:'tile', cells:shape.cells.map(([x,y])=>[x,shape.h-1-y]),
+        kind:'tile', color:piece.color || 'blue', cells:shape.cells.map(([x,y])=>[x,shape.h-1-y]),
         bounds:[0,0,shape.w*pitch,shape.h*pitch], height:tileThickness,
         radius:settings.tileRadius, topBevel:settings.tileTop, bottomBevel:settings.tileBottom,
         circle:piece.round && shape.w===shape.h && shape.cells.length===shape.w*shape.h,
@@ -16060,7 +16195,7 @@ self.onmessage = async function (e) {
     const perforations=makePrintLidHoles(box,{...settings,lidOpeningBounds},tiles),inscriptions=box.labels.splice(0),where=settings.lidLabels || 'both';
     for(const label of inscriptions) {const [x,y,w,h]=label.rect;const a=Math.max(x,topPanel[0]+0.25),b=Math.min(x+w,topPanel[2]-0.25);label.rect=[a,y,b-a,h];}
     const labels=where==='box' ? [] : inscriptions.map(label=>({...label,face:'bottom',readFromAbove:true,rect:label.rect.slice()}));
-    if(where!=='lid') box.labels.push(...inscriptions.map(label=>({...label,mode:'recessed',rect:label.rect.slice()})));
+    if(where!=='lid') box.labels.push(...inscriptions.map(label=>({...label,mode:label.mode==='inlay'?'inlay':'recessed',rect:label.rect.slice()})));
     return {kind:'lid',panel,topPanel,bounds:panel.slice(),hardware,labels,perforations,masks:[],height:thickness,meshHeight:thickness,
       radius:0,topBevel:0,bottomBevel:0};
   }
@@ -16103,7 +16238,7 @@ self.onmessage = async function (e) {
     const where=settings.lidLabels || 'both';
     // Reuse the same XY rectangles on both parts so the inscriptions line up when closed.
     const labels=where==='box' ? [] : inscriptions.map(label=>({...label,face:'bottom',readFromAbove:true,rect:label.rect.slice()}));
-    if (where!=='lid') box.labels.push(...inscriptions.map(label=>({...label,mode:'recessed',rect:label.rect.slice()})));
+    if (where!=='lid') box.labels.push(...inscriptions.map(label=>({...label,mode:label.mode==='inlay'?'inlay':'recessed',rect:label.rect.slice()})));
     return {kind:'lid',panel,hardware,labels,perforations,masks:[],
       bounds:[left,hardware.tongueOuter,right,hardware.axisY+pin],
       height:thickness,meshHeight:lidTop-axisZ+pin,radius:box.radius,
@@ -16285,6 +16420,34 @@ self.onmessage = async function (e) {
     const real=n=>Number(n.toFixed(9)).toString().replace(/^(-?\d+)$/,'$1.');
     const tuple=values=>'('+values.join(',')+')';
     const num=values=>tuple(values.map(real));
+    const presentationItems=[],colorStyles=new Map();
+    function bodyColor(part) {
+      if(part.kind==='box') return [0,0,0];
+      if(part.kind==='lid') return [1,1,1];
+      if(part.retainer) return [0.96,0.75,0.39];
+      const hex=(COLORS_MAP[part.color] || COLORS_MAP.blue).from.slice(1);
+      return [0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255);
+    }
+    function contrastColor(rgb) {
+      const light=rgb.map(v=>v<=0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4);
+      const luminance=light[0]*0.2126+light[1]*0.7152+light[2]*0.0722;
+      return (luminance+0.05)/0.05 >= 1.05/(luminance+0.05) ? [0,0,0] : [1,1,1];
+    }
+    function colorItem(item,rgb) {
+      const key=rgb.join(',');
+      let style=colorStyles.get(key);
+      if(!style) {
+        const colour=add("COLOUR_RGB('',"+rgb.map(real).join(',')+')');
+        const fillColour=add("FILL_AREA_STYLE_COLOUR('',"+colour+')');
+        const fill=add("FILL_AREA_STYLE('',("+fillColour+'))');
+        const surfaceFill=add('SURFACE_STYLE_FILL_AREA('+fill+')');
+        const side=add("SURFACE_SIDE_STYLE('',("+surfaceFill+'))');
+        const usage=add('SURFACE_STYLE_USAGE(.BOTH.,'+side+')');
+        style=add('PRESENTATION_STYLE_ASSIGNMENT(('+usage+'))');
+        colorStyles.set(key,style);
+      }
+      presentationItems.push(add("STYLED_ITEM('',("+style+'),'+item+')'));
+    }
     const sub=(a,b)=>a.map((x,i)=>x-b[i]);
     const neg=a=>a.map(x=>-x);
     const dot=(a,b)=>a.reduce((sum,x,i)=>sum+x*b[i],0);
@@ -16294,7 +16457,7 @@ self.onmessage = async function (e) {
     const direction=d=>add("DIRECTION('',"+num(unit(d))+")");
     const X=[1,0,0],Z=[0,0,1];
     function axis(p,n,u) {
-      u ||= Math.abs(n[0])<0.9 ? unit(cross([0,1,0],n)) : [0,1,0];
+      u ||= unit(cross(Math.abs(n[0])<0.9 ? X : [0,1,0],n));
       return add("AXIS2_PLACEMENT_3D('',"+[point(p),direction(n),direction(u)].join(',')+")");
     }
     const line=(a,b)=>({a,b});
@@ -16309,7 +16472,7 @@ self.onmessage = async function (e) {
     }
     function polygon(points) {return points.map((p,i)=>line(p,points[(i+1)%points.length]));}
     const plane=(p,n)=>({type:'PLANE',p,n});
-    function writer(label,placement) {
+    function writer(label,placement,rgb) {
       const [sx,sz,dx,dy,dz]=placement;
       const transform=p=>[p[0]*sx+dx,p[1]+dy,p[2]*sz+dz];
       const rotate=n=>[n[0]*sx,n[1],n[2]*sz];
@@ -16342,7 +16505,12 @@ self.onmessage = async function (e) {
         const geometry=add(type+"('',"+[axis(transform(p),rotate(n),u&&rotate(u)),...params.map(real)].join(',')+")");
         faces.push(add("ADVANCED_FACE('',"+tuple(bounds)+','+geometry+','+(same?'.T.':'.F.')+')'));
       }
-      return {face,solid:()=>add('MANIFOLD_SOLID_BREP('+name(label)+','+add("CLOSED_SHELL('',"+tuple(faces)+")")+")")};
+      return {face,solid:()=>{
+        const solid=add('MANIFOLD_SOLID_BREP('+name(label)+','+add("CLOSED_SHELL('',"+tuple(faces)+")")+")");
+        colorItem(solid,rgb);
+        for(const face of faces) colorItem(face,rgb);
+        return solid;
+      }};
     }
     function horizontal(w,loops,z,up) {
       w.face(loops,plane([0,0,z],up?Z:neg(Z)));
@@ -16843,7 +17011,7 @@ self.onmessage = async function (e) {
         }
         horizontal(w,relief,reliefZ,true);
         if(region.inlay) {
-          const insert=writer('Lid text inlay',inlayPlacement);
+          const insert=writer(inlayName+' text inlay',inlayPlacement,inlayColor);
           for(let i=0;i<base.length;i++) loft(insert,relief[i],base[i]);
           horizontal(insert,relief.map(reversed),reliefZ,false);
           horizontal(insert,base,z,true);
@@ -16853,7 +17021,7 @@ self.onmessage = async function (e) {
       horizontal(w,[...bounds,...cutouts],z,true);
     }
     const solids=[];
-    let inlayPlacement;
+    let inlayPlacement,inlayColor,inlayName;
     const bed=layout.mode==='bed';
     for (const [i,part] of layout.parts.entries()) {
       const labels=part.labels;
@@ -16865,7 +17033,10 @@ self.onmessage = async function (e) {
       const placement=part.kind==='lid' && bed
         ? [-1,-1,ox+2*part.hardware.cx,oy,part.hardware.lidTop+(part.bedLift || 0)] : [1,1,ox,oy,z];
       inlayPlacement=placement;
-      const w=writer(part.kind==='box'?'Tray':part.kind==='lid'?'Lid':part.retainer?'Retainer':'Tile '+i,placement);
+      const rgb=bodyColor(part);
+      inlayColor=contrastColor(rgb);
+      inlayName=part.kind==='box'?'Tray':part.kind==='lid'?'Lid':part.retainer?'Retainer':'Tile '+i;
+      const w=writer(inlayName,placement,rgb);
       const bounds=part.panel || part.bounds;
       const {height}=part;
       const bottomBevel=part.kind==='lid' ? part.topBevel : part.bottomBevel;
@@ -17017,6 +17188,7 @@ self.onmessage = async function (e) {
     const context=add("(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT(("+tol+")) GLOBAL_UNIT_ASSIGNED_CONTEXT("+tuple([mm,rad,sr])+") REPRESENTATION_CONTEXT('','3D'))");
     const representation=add("ADVANCED_BREP_SHAPE_REPRESENTATION('',"+tuple([axis([0,0,0],Z,X),...solids])+','+context+')');
     add('SHAPE_DEFINITION_REPRESENTATION('+shape+','+representation+')');
+    if(presentationItems.length) add("MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',"+tuple(presentationItems)+','+context+')');
     add("PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,("+product+"))");
     return 'ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((\'Klotski analytic geometry\'),\'2;1\');\nFILE_NAME('+name(title)+','+name(new Date().toISOString())+
       ",('Klotski'),(''),'Klotski','Klotski','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n"+
