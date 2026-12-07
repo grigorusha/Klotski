@@ -206,7 +206,7 @@
   .stat__label { display: block; font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--sub); }
   .stat__value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .board { --board-cols: 4; --board-rows: 5; position: relative; width: 100%; max-height: 78vh; margin: 0 auto; aspect-ratio: var(--board-cols) / var(--board-rows); touch-action: none; transform-origin: center center; }
-  #board { max-width: 100%; max-height: none; flex: 0 0 auto; }
+  #board { max-width: none; max-height: none; flex: 0 0 auto; }
   .app, .game-view { min-width: 0; }
   @keyframes boardAppear { 0%{transform:scale(0);opacity:0} 55%{transform:scale(1.04);opacity:1} 100%{transform:scale(1);opacity:1} }
   .board__inner { position: absolute; inset: 0; touch-action: none; }
@@ -1073,7 +1073,7 @@
     </div>
 
     <div class="about-block" id="aboutBlock">
-      <div class="about-block__title"><span data-ruseng="aboutTitle">О ПРОГРАММЕ :</span> <span id="appVersion" class="app-version">Klotski (v4.34)</span></div>
+      <div class="about-block__title"><span data-ruseng="aboutTitle">О ПРОГРАММЕ :</span> <span id="appVersion" class="app-version">Klotski (v4.35)</span></div>
       <div data-ruseng="developersLabel">Разработчики: Deepseek + Grigorusha - <a href="https://github.com/grigorusha" target="_blank" rel="noopener">https://github.com/grigorusha</a></div>
       <div class="about-block__authors">
         <div class="about-block__authors-label" data-ruseng="authorsLabel">Авторские головоломки:</div>
@@ -1662,7 +1662,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '4.34';
+  const APP_VERSION = '4.35';
   const DISK_HELPER_VERSION = '1.06';
   let diskLogTarget=null, diskLogBusy=false, diskLogWarned=false;
   const diskLogQueue=[];
@@ -4384,8 +4384,9 @@
     return grid;
   }
   let maskRaf = null;
+  let gameBoardFitPending = true;
   function fitGameBoardToViewport() {
-    if(appMode!=='game' || gameViewEl.hidden) return;
+    if(!gameBoardFitPending || appMode!=='game' || gameViewEl.hidden || !gameViewEl.clientWidth) return;
     const controls=document.getElementById('searchControls');
     const documentTop=element=>{
       let top=0;
@@ -4402,6 +4403,7 @@
     const boardHeight=width*ROWS/COLS;
     if(Math.abs(parseFloat(boardEl.style.width)-width)>0.1 || !boardEl.style.width) boardEl.style.width=width+'px';
     if(Math.abs(parseFloat(boardEl.style.height)-boardHeight)>0.1 || !boardEl.style.height) boardEl.style.height=boardHeight+'px';
+    gameBoardFitPending=false;
   }
   function scheduleMaskUpdate() {
     if (maskRaf) return;
@@ -6779,9 +6781,6 @@
   /* UI */
   const appEl = document.getElementById('app');
   const gameViewEl = document.getElementById('gameView');
-  const gameBoardFitObserver=new ResizeObserver(()=>{if(appMode==='game') scheduleMaskUpdate();});
-  gameBoardFitObserver.observe(appEl);
-  window.visualViewport?.addEventListener('resize',scheduleMaskUpdate);
   const editorViewEl = document.getElementById('editorView');
   const galleryViewEl = document.getElementById('galleryView');
   const boardEl = document.getElementById('board');
@@ -7004,6 +7003,7 @@
     catch (e) { boardEl.style.transform = 'scale(1)'; boardEl.style.opacity = '1'; }
   }
   function setAppMode(mode) {
+    if(mode==='game' && appMode!=='game') gameBoardFitPending=true;
     if (appMode === 'gallery' && mode !== 'gallery') { endBatchSelection(); galleryFromEditor=null; }
     appMode = mode;
     const isGame = mode === 'game', isEditor = mode === 'editor', isGallery = mode === 'gallery';
@@ -11680,6 +11680,7 @@
     }
   }
   function loadLevelToGame(level) {
+    gameBoardFitPending=true;
     COLS = level.cols; ROWS = level.rows; CELLS = COLS * ROWS;
     // "Лимит ОЗУ" is the primary setting: recompute the state limit for
     // the new board size. This is also done in startGame (which runs next).
