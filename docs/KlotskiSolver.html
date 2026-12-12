@@ -36,6 +36,7 @@
   .app.editing .app-header > span { display: none; }
   .gallery-hotkeys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; margin: 12px 0 8px; padding: 12px; border: 1px solid rgba(255,255,255,.15); border-radius: 10px; color: var(--sub); }
   .gallery-hotkeys kbd { padding: 2px 5px; border: 1px solid rgba(255,255,255,.24); border-radius: 4px; color: var(--gold); }
+  .game-hotkeys .gallery-hotkeys { margin: 0; padding: 0; border: 0; justify-content: flex-start; }
   .print-heading { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; }
   .print-heading .analyzer-title { grid-column: 2; }
   .controls.print-download-bar { justify-content: flex-end; flex-wrap: wrap; height: auto; }
@@ -288,6 +289,9 @@
   .step-dialog__actions { display: flex; justify-content: center; gap: 10px; margin-top: 16px; }
   .step-dialog .step-dialog__cancel { background: linear-gradient(180deg, #555, #333); }
   .step-dialog .step-dialog__cancel:hover { background: linear-gradient(180deg, #666, #444); }
+  .delete-level-dialog .overlay__card p { margin: 14px 0; font-size: 13px; line-height: 1.5; }
+  .delete-level-dialog .overlay__card .danger { background: linear-gradient(180deg, #d84a4a, #8e1f1f); }
+  .delete-level-dialog .overlay__card .danger:hover { background: linear-gradient(180deg, #e66060, #a02a2a); }
   .overlay.hidden { display:none; }
   .overlay__card { padding: 8px 16px 10px; text-align: center; }
   .overlay__card h2 { margin: 0 0 2px; font-size: 16px; color: var(--gold); letter-spacing: .4px; }
@@ -774,6 +778,8 @@
   .gallery-unsolved-check:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .batch-pick { display: none; position: absolute; left: 7px; top: 6px; }
   .batch-picking .batch-pick { display: block; }
+  .delete-picking .batch-pick:disabled { display: none; }
+  .delete-picking .batch-pick { accent-color: #ff6b6b; }
   .batch-picking .gallery-card__name { padding-left: 22px; padding-right: 22px; }
   .gallery-card__name { font-size: 12px; font-weight: 600; color: var(--ink); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 2px 6px; }
   .gallery-card__name--group { color: #7cc4ff; }
@@ -1078,8 +1084,19 @@
       <div class="settings-hint ram-browser-advice" id="ramBrowserAdvice" role="note" hidden></div>
     </div>
 
+    <div class="settings-block game-hotkeys">
+      <span class="settings-block__title" data-ruseng="gameHotkeysTitle">Горячие клавиши</span>
+      <div class="gallery-hotkeys">
+        <span><kbd>F2</kbd> <span data-ruseng="gameKeyGallery">Галерея</span></span>
+        <span><kbd>F4</kbd> <span data-ruseng="gameKeyHint">Подсказка / остановить автопоиск</span></span>
+        <span><kbd>F8</kbd> <span data-ruseng="gameKeySolve">Решить / остановить поиск</span></span>
+        <span><kbd>F9</kbd> <span data-ruseng="gameKeyEditor">Редактор</span></span>
+        <span><kbd>Esc</kbd> <span data-ruseng="gameKeyEscape">Остановить поиск / выйти из просмотра решения</span></span>
+        <span><kbd>←</kbd> <kbd>→</kbd> <span data-ruseng="gameKeyPlayback">Шаги при просмотре решения</span></span>
+      </div>
+    </div>
     <div class="about-block" id="aboutBlock">
-      <div class="about-block__title"><span data-ruseng="aboutTitle">О ПРОГРАММЕ :</span> <span id="appVersion" class="app-version">Klotski (v4.38)</span></div>
+      <div class="about-block__title"><span data-ruseng="aboutTitle">О ПРОГРАММЕ :</span> <span id="appVersion" class="app-version">Klotski (v4.43)</span></div>
       <div data-ruseng="developersLabel">Разработчики: Deepseek + Grigorusha - <a href="https://github.com/grigorusha" target="_blank" rel="noopener">https://github.com/grigorusha</a></div>
       <div class="about-block__authors">
         <div class="about-block__authors-label" data-ruseng="authorsLabel">Авторские головоломки:</div>
@@ -1222,6 +1239,7 @@
     <div class="print-heading">
       <h2 class="analyzer-title" data-ruseng="printBtn">3Д-Печать</h2>
       <div class="controls print-download-bar">
+        <button type="button" id="printPng" data-ruseng="printPng">Скачать PNG</button>
         <button type="button" id="printStep" data-ruseng="printStep" data-ruseng-title="printStepHint">Скачать STEP</button>
         <button type="button" id="printDownload" class="primary" data-ruseng="printDownload">Скачать STL</button>
       </div>
@@ -1233,6 +1251,7 @@
           <select id="printPreviewMode" class="settings-input">
             <option value="bed" data-ruseng="printOnBed">На столе</option>
             <option value="assembled" data-ruseng="printAssembled" selected>В коробочке</option>
+            <option value="instruction" data-ruseng="printInstruction">Инструкция</option>
             <option value="closed" data-ruseng="printClosed" hidden disabled>С закрытой крышкой</option>
           </select>
         </div>
@@ -1661,14 +1680,14 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="board.js"></script>
-<script src="group.js"></script>
+<script src="board.js" charset="utf-8"></script>
+<script src="group.js" charset="utf-8"></script>
 
 <script>
 (function () {
   'use strict';
 
-  const APP_VERSION = '4.38';
+  const APP_VERSION = '4.43';
   const DISK_HELPER_VERSION = '1.07';
   let diskLogTarget=null, diskLogBusy=false, diskLogWarned=false;
   const diskLogQueue=[];
@@ -1896,6 +1915,19 @@
       anaPathHint: "Пошаговый просмотр доступен после поиска.",
       analyzerBtn: "Анализатор",
       galleryF4: "Поиск дубликатов",
+      galleryF2: "Удаление уровней",
+      galleryDeleteAction: "Удалить",
+      galleryDeletePick: "Отметьте локальные уровни. F2 — удалить выбранные, Esc — отменить.",
+      galleryDeleteConfirm: "Удалить выбранные локальные уровни: %1? Встроенные уровни останутся.",
+      galleryDeleted: "Удалено локальных уровней: %1",
+      galleryDeleteFailed: "Не удалось сохранить изменения. Уровни не удалены.",
+      gameHotkeysTitle: "Горячие клавиши",
+      gameKeyGallery: "Галерея",
+      gameKeyHint: "Подсказка / остановить автопоиск",
+      gameKeySolve: "Решить / остановить поиск",
+      gameKeyEditor: "Редактор",
+      gameKeyEscape: "Остановить поиск / выйти из просмотра решения",
+      gameKeyPlayback: "Шаги при просмотре решения",
       galleryF8: "Автопоиск решений",
       galleryF8Unavailable: "Автопоиск решений доступен на русскоязычной системе",
       galleryPasteSolution: "Вставить решение",
@@ -1932,6 +1964,8 @@
       printLabelsOnBox: "На коробке",
       printLabelsEverywhere: "Везде",
       printPreviewMode: "Вид раскладки",
+      printInstruction: "Инструкция",
+      printPng: "Скачать PNG",
       printStlPreview: "Просмотр STL в 3D",
       printShow3D: "Посмотреть в 3Д",
       printBuilding: "Построение STL…",
@@ -2380,6 +2414,19 @@
       anaPathHint: "Step through the path after running a search.",
       analyzerBtn: "Analyzer",
       galleryF4: "Find duplicates",
+      galleryF2: "Delete levels",
+      galleryDeleteAction: "Delete",
+      galleryDeletePick: "Select local levels. F2 — delete selected, Esc — cancel.",
+      galleryDeleteConfirm: "Delete selected local levels: %1? Built-in levels will remain.",
+      galleryDeleted: "Local levels deleted: %1",
+      galleryDeleteFailed: "Could not save changes. No levels were deleted.",
+      gameHotkeysTitle: "Keyboard shortcuts",
+      gameKeyGallery: "Gallery",
+      gameKeyHint: "Hint / stop auto-solve",
+      gameKeySolve: "Solve / stop search",
+      gameKeyEditor: "Editor",
+      gameKeyEscape: "Stop search / exit solution playback",
+      gameKeyPlayback: "Steps during solution playback",
       galleryF8: "Auto-solve",
       galleryF8Unavailable: "Auto-solve is available on Russian-language systems",
       galleryPasteSolution: "Paste solution",
@@ -2416,6 +2463,8 @@
       printLabelsOnBox: "On box",
       printLabelsEverywhere: "Both",
       printPreviewMode: "Layout view",
+      printInstruction: "Instructions",
+      printPng: "Download PNG",
       printStlPreview: "3D STL preview",
       printShow3D: "View in 3D",
       printBuilding: "Building STL…",
@@ -3320,14 +3369,23 @@
   };
   const BLOCK_LETTER = 'X';
   const HOLE_LETTER  = '.';
+  function isSafeLevelIdentifier(ch) {
+    // Paragraph/newline markers and punctuation must never identify a tile.
+    return ch!==BLOCK_LETTER && /^[\p{L}\p{N}]$/u.test(ch);
+  }
+  function isLevelGridRow(line,width) {
+    const row=line.trim();
+    // Accept the old pilcrow identifier on import only, so existing exports recover.
+    return Array.from(row).length===width && /^[\p{L}\p{N}_.\u00b6]+$/u.test(row);
+  }
   // Preserve the original first 35 identifiers; extend without case folding.
   const LETTER_POOL = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789αβγδεζηθικλμνξοπρστυφχψωςΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩabcdefghijklmnopqrstuvwxyz')
-    .filter(ch => ch !== BLOCK_LETTER);
+    .filter(isSafeLevelIdentifier);
   // A 25×25 board can contain 625 individual pieces. Use single Unicode letters
   // for the remaining identifiers, rather than introducing multi-cell tokens.
   for (let code = 0x0100; LETTER_POOL.length < MAX_SIZE * MAX_SIZE && code <= 0x052F; code++) {
     const ch = String.fromCodePoint(code);
-    if (/^\p{L}$/u.test(ch) && !LETTER_POOL.includes(ch)) LETTER_POOL.push(ch);
+    if (isSafeLevelIdentifier(ch) && !LETTER_POOL.includes(ch)) LETTER_POOL.push(ch);
   }
 
   const DEFAULT_START = [
@@ -3362,10 +3420,86 @@
     return lvl.name || extractNameFromText(lvl.text) || t('defaultLevelName');
   }
 
+  function repairLevelEncoding(text) {
+    const source=String(text || '');
+    if(!/[^\x00-\x7f]/.test(source)) return source;
+    let codecs=repairLevelEncoding.codecs;
+    if(!codecs) {
+      try {
+        const utf8=new TextDecoder('utf-8',{fatal:true});
+        codecs=['windows-1251','windows-1252'].map(encoding=>{
+          const decoder=new TextDecoder(encoding),bytes=new Map();
+          for(let byte=0;byte<256;byte++) {
+            const ch=decoder.decode(new Uint8Array([byte]));
+            if(ch!=='\ufffd') bytes.set(ch,byte);
+          }
+          return {utf8,bytes};
+        });
+        repairLevelEncoding.codecs=codecs;
+      } catch(error) {return source;}
+    }
+    const decode=(value,codec)=>{
+      const chars=Array.from(value),aliases=new Map();let result='';
+      for(let i=0;i<chars.length;) {
+        const first=codec.bytes.get(chars[i]);
+        const count=first>=0xc2 && first<=0xdf ? 2 : first>=0xe0 && first<=0xef ? 3 : first>=0xf0 && first<=0xf4 ? 4 : 0;
+        if(count && i+count<=chars.length) {
+          const bytes=chars.slice(i,i+count).map(ch=>codec.bytes.get(ch));
+          if(bytes.slice(1).every(byte=>byte>=0x80 && byte<=0xbf)) {
+            try {
+              const restored=codec.utf8.decode(new Uint8Array(bytes));
+              if(/^[\p{L}\p{N}\u00b6]$/u.test(restored)) {
+                aliases.set(chars.slice(i,i+count).join(''),restored);
+                result+=restored;i+=count;continue;
+              }
+            } catch(error) { /* Not a valid UTF-8 sequence: preserve the original characters. */ }
+          }
+        }
+        result+=chars[i++];
+      }
+      return {result,aliases};
+    };
+    const lines=source.split(/\r?\n/),rows=new Map(),aliases=new Map();
+    let mode='header',width=0;
+    for(let i=0;i<lines.length;i++) {
+      const line=lines[i],size=line.match(/^\s*board\s*:\s*(\d+)\s*[xх×]\s*\d+/i);
+      if(size) {width=Number(size[1]);mode='board';continue;}
+      if(/^\s*goal\s*:?\s*$/i.test(line)) {mode='goal';continue;}
+      if(/^\s*(tile|solution)\s*:/i.test(line)) {mode='other';continue;}
+      if(mode!=='board' && mode!=='goal') continue;
+      const value=line.trim();
+      // Never reinterpret a valid Unicode row. Repair only if it restores
+      // exactly the declared cell count and the permitted tile alphabet.
+      if(Array.from(value).length===width) continue;
+      for(const codec of codecs) {
+        const restored=decode(value,codec);
+        if(restored.result!==value && isLevelGridRow(restored.result,width)) {
+          rows.set(i,line.replace(value,restored.result));
+          for(const [from,to] of restored.aliases) aliases.set(from,to);
+          break;
+        }
+      }
+    }
+    if(!rows.size) return source;
+    mode='header';
+    return lines.map((line,i)=>{
+      if(rows.has(i)) return rows.get(i);
+      if(/^\s*tile\s*:?\s*$/i.test(line)) {mode='tile';return line;}
+      if(/^\s*solution\s*:/i.test(line)) {mode='solution';return line;}
+      if(/^\s*(board\s*:|goal\s*:?\s*$)/i.test(line)) {mode='board';return line;}
+      if(mode==='tile') {
+        const dash=line.lastIndexOf('-');
+        if(dash>0) return line.slice(0,dash).replace(/[^,\s]+/g,token=>aliases.get(token) || token)+line.slice(dash);
+      }
+      if(mode==='solution') return line.replace(/(^\s*|[+,]\s*)([^,\s+]+)(?=[ \t]+)/g,
+        (_,prefix,token)=>prefix+(aliases.get(token) || token));
+      return line;
+    }).join(source.includes('\r\n')?'\r\n':'\n');
+  }
   // Board owns the immutable geometry. Legacy exports omitted Goal dots;
   // restore only blank cells, never overwrite a conflicting target tile.
   function normalizeGoalHoles(text, signature = false) {
-    const source = String(text || ''), lines = source.split(/\r?\n/);
+    const source = repairLevelEncoding(text), lines = source.split(/\r?\n/);
     const bi = lines.findIndex(line => /^\s*board\s*:/i.test(line));
     if (bi < 0) return source;
     const size = lines[bi].match(/:\s*(\d+)\s*[xх×]\s*(\d+)/i);
@@ -3373,7 +3507,7 @@
     const width = Number(size[1]), height = Number(size[2]);
     const gi = lines.findIndex((line, i) => i > bi && /^\s*goal\s*:?\s*$/i.test(line));
     if (gi < 0) return source;
-    const isRow = line => Array.from(line.trim()).length === width && /^[\p{L}\p{N}_.]+$/u.test(line.trim());
+    const isRow = line => isLevelGridRow(line,width);
     const board = lines.slice(bi + 1, gi).filter(isRow).map(line => Array.from(line.trim()));
     if (board.length !== height) return source;
     const goal = [];
@@ -7880,24 +8014,93 @@
     batchStep();
   }
 
-  let batchSelection = null, batchAnchor = null, stoppedBatchLevels = null;
+  let batchSelection = null, batchAnchor = null, stoppedBatchLevels = null, galleryPickMode = 'solve';
   function endBatchSelection() {
     batchSelection = null; batchAnchor = null;
-    galleryViewEl.classList.remove('batch-picking');
+    galleryPickMode = 'solve';
+    galleryViewEl.classList.remove('batch-picking','delete-picking');
+  }
+  function eligibleGalleryPickIds(ids) {
+    const count=PRESET_LEVELS.length+userLevels.length;
+    return ids.filter(id=>Number.isInteger(id) && id>=0 && id<count &&
+      (galleryPickMode!=='delete' || id>=PRESET_LEVELS.length));
+  }
+  function confirmGalleryDelete(count) {
+    if(document.querySelector('.step-dialog')) return Promise.resolve(false);
+    return new Promise(resolve=>{
+      const previousFocus=document.activeElement;
+      const dialog=document.createElement('dialog');
+      dialog.className='step-dialog delete-level-dialog';
+      dialog.setAttribute('aria-labelledby','deleteLevelsTitle');
+      dialog.setAttribute('aria-describedby','deleteLevelsMessage');
+      dialog.innerHTML='<form method="dialog" class="overlay__card">'+
+        '<h2 id="deleteLevelsTitle"></h2><p id="deleteLevelsMessage"></p>'+
+        '<div class="step-dialog__actions"><button class="danger" value="delete" type="submit"></button>'+
+        '<button class="step-dialog__cancel" value="cancel" type="submit"></button></div></form>';
+      dialog.querySelector('h2').textContent=t('galleryF2');
+      dialog.querySelector('p').textContent=t('galleryDeleteConfirm',count);
+      dialog.querySelector('.danger').textContent=t('galleryDeleteAction');
+      const cancel=dialog.querySelector('.step-dialog__cancel');cancel.textContent=t('cancel');
+      dialog.addEventListener('keydown',event=>event.stopPropagation());
+      dialog.addEventListener('close',()=>{
+        const confirmed=dialog.returnValue==='delete';
+        dialog.remove();
+        if(previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
+        resolve(confirmed);
+      },{once:true});
+      dialog.addEventListener('click',event=>{
+        if(event.target!==dialog) return;
+        const r=dialog.getBoundingClientRect();
+        if(event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom) dialog.close('cancel');
+      });
+      document.body.appendChild(dialog);dialog.showModal();cancel.focus();
+    });
+  }
+  async function startGalleryDelete() {
+    if(!batchSelection || galleryPickMode!=='delete') {
+      endBatchSelection(); galleryPickMode='delete'; batchSelection=new Set();
+      galleryViewEl.classList.add('batch-picking','delete-picking');
+      for(const input of galleryViewEl.querySelectorAll('.batch-pick')) syncBatchPick(input);
+      showToast(t('galleryDeletePick'));return;
+    }
+    const ids=eligibleGalleryPickIds([...batchSelection]);
+    if(!ids.length) {showToast(t('galleryDeletePick'));return;}
+    const selection=batchSelection;
+    if(!await confirmGalleryDelete(ids.length) || batchSelection!==selection || galleryPickMode!=='delete') return;
+    const levels=allLevels(),current=levels[currentLevelIndex],removed=new Set(ids.map(id=>levels[id]));
+    const selected=new Set(ids);
+    const remaining=userLevels.filter((level,index)=>!selected.has(PRESET_LEVELS.length+index));
+    try {writeStorageChecked(USER_LEVELS_KEY,JSON.stringify(remaining));}
+    catch(error) {showToast(t('galleryDeleteFailed'),true);return;}
+    userLevels=remaining;
+    if(stoppedBatchLevels) for(const level of removed) stoppedBatchLevels.delete(level);
+    const updated=allLevels(),stillCurrent=updated.indexOf(current);
+    currentLevelIndex=stillCurrent>=0 ? stillCurrent : Math.max(0,Math.min(currentLevelIndex,updated.length-1));
+    endBatchSelection();buildLevelSelect();
+    if(stillCurrent<0 && updated.length) selectLevel(currentLevelIndex,false);
+    else {
+      levelSelectEl.value=String(currentLevelIndex);safeSetItem(LEVEL_KEY,String(currentLevelIndex));
+      saveLastLevelIdentity();
+    }
+    buildGallery();showToast(t('galleryDeleted',ids.length));
   }
   function batchOrder() {
     // Collapsed stack covers duplicate the first version. Use the actual version cards.
     return [...galleryViewEl.querySelectorAll('.gallery-card[data-level-index]')]
       .filter(card => !card.closest('.gallery-stack__collapsed'))
-      .map(card => Number(card.dataset.levelIndex));
+      .map(card => Number(card.dataset.levelIndex)).filter(id=>eligibleGalleryPickIds([id]).length);
   }
   function syncBatchPick(input) {
-    const ids = input.batchIds;
+    const ids = eligibleGalleryPickIds(input.batchIds);
+    input.disabled=galleryPickMode==='delete' && !ids.length;
     const count = ids.reduce((n,id) => n + (batchSelection?.has(id) ? 1 : 0), 0);
-    input.checked = count === ids.length;
+    input.checked = ids.length>0 && count === ids.length;
     input.indeterminate = count > 0 && count < ids.length;
   }
   function selectBatchRange(index, checked, shift, ids = [index]) {
+    if(!batchSelection) return;
+    ids=eligibleGalleryPickIds(ids);
+    if(!ids.length) return;
     let range = ids;
     let edge = ids[ids.length - 1];
     if (shift) {
@@ -7919,6 +8122,7 @@
   }
   function startBatchSolve() {
     if (MOVE_MODE !== 3) { showToast(t('batchRecordMode'), true); return; }
+    if(galleryPickMode==='delete') endBatchSelection();
     if (!batchSelection) {
       batchSelection = new Set(); batchAnchor = null;
       for (const input of galleryViewEl.querySelectorAll('.batch-pick')) syncBatchPick(input);
@@ -8445,6 +8649,8 @@
     return result;
   }
   function exportLevelSolution(text) {
+    text=repairLevelEncoding(text);
+    text=normalizeLegacyLevelIdentifiers(text);
     let level;
     try { level = parseLevel(text,false); } catch { return text; }
     const best = storedSolution(level);
@@ -8766,6 +8972,7 @@
       return;
     }
     if (appMode === 'gallery') {
+      if (e.key === 'F2') { e.preventDefault(); if (!e.repeat) startGalleryDelete(); return; }
       if (e.key === 'F4') { e.preventDefault(); if (!e.repeat) findGalleryDuplicates(); return; }
       if (e.key === 'F8' && IS_RUSSIAN_SYSTEM) { e.preventDefault(); if (!e.repeat) startBatchSolve(); return; }
       return;
@@ -10832,6 +11039,40 @@
     }
     return lines.join('\n');
   }
+  function normalizeLegacyLevelIdentifiers(text) {
+    const source=repairLevelEncoding(text);
+    if(!source.includes('\u00b6')) return source;
+    const lines=source.split(/\r?\n/),used=new Set();
+    let mode='header',width=0,hasLegacy=false;
+    for(const line of lines) {
+      const size=line.match(/^\s*board\s*:\s*(\d+)\s*[xх×]\s*\d+/i);
+      if(size) {width=Number(size[1]);mode='board';continue;}
+      if(/^\s*goal\s*:?\s*$/i.test(line)) {mode='goal';continue;}
+      if(/^\s*(tile|solution)\s*:/i.test(line)) {mode='other';continue;}
+      if((mode==='board' || mode==='goal') && isLevelGridRow(line,width)) {
+        for(const ch of line.trim()) {if(ch==='\u00b6')hasLegacy=true;else used.add(ch);}
+      }
+    }
+    if(!hasLegacy) return source;
+    const replacement=LETTER_POOL.find(ch=>!used.has(ch));
+    if(!replacement) throw new Error(t('tooManyTiles'));
+    mode='header';width=0;
+    const normalized=lines.map(line=>{
+      const size=line.match(/^\s*board\s*:\s*(\d+)\s*[xх×]\s*\d+/i);
+      if(size) {width=Number(size[1]);mode='board';return line;}
+      if(/^\s*goal\s*:?\s*$/i.test(line)) {mode='goal';return line;}
+      if(/^\s*tile\s*:?\s*$/i.test(line)) {mode='tile';return line;}
+      if(/^\s*solution\s*:/i.test(line)) {mode='solution';return line;}
+      if((mode==='board' || mode==='goal') && isLevelGridRow(line,width)) return line.replace(/\u00b6/g,replacement);
+      if(mode==='tile') {
+        const dash=line.lastIndexOf('-');
+        if(dash>0) return line.slice(0,dash).replace(/\u00b6/g,replacement)+line.slice(dash);
+      }
+      if(mode==='solution') return line.replace(/(^\s*|[,+]\s*)\u00b6(?=[ \t]+)/g,(_,prefix)=>prefix+replacement);
+      return line;
+    });
+    return normalized.join(source.includes('\r\n')?'\r\n':'\n');
+  }
   function escapeJsString(s) {
     return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '');
   }
@@ -10850,7 +11091,7 @@
   }
   function levelTextToScriptObject(text, indent) {
     const ind = indent || '  ';
-    const lines = normalizeGoalHoles(text).split(/\r?\n/);
+    const lines = normalizeGoalHoles(normalizeLegacyLevelIdentifiers(text)).split(/\r?\n/);
     const lineSrc = lines.map(line => ind + "  '" + escapeJsString(line) + "'").join(',\n');
     return '{\n' + ind + '  text: [\n' + lineSrc + '\n' + ind + '  ].join(\'\\n\')\n' + ind + '}';
   }
@@ -11221,7 +11462,9 @@
     await copying;
   }
   function downloadLevelExport(text,filename,type) {
-    const url=URL.createObjectURL(new Blob([text],{type})), link=document.createElement('a');
+    // The UTF-8 BOM prevents Windows editors from opening Greek/Cyrillic
+    // identifiers as ANSI and turning one tile into two corrupted characters.
+    const url=URL.createObjectURL(new Blob(['\uFEFF',text],{type})), link=document.createElement('a');
     link.href=url; link.download=filename; document.body.appendChild(link); link.click(); link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
@@ -11275,6 +11518,7 @@
 
   let lastParseHadNewShapes = false;
   function parseLevel(text, persistShapes = true) {
+    text=repairLevelEncoding(text);
     lastParseHadNewShapes = false;
     const boundary = text.search(/^Solution\s*:/im);
     const solution = boundary < 0 ? null : text.slice(boundary).trim();
@@ -11318,7 +11562,7 @@
         if (/^goal\s*:?\s*$/i.test(low)) { mode = 'goal'; continue; }
         if (/^tile\s*:?\s*$/i.test(low)) { mode = 'tile'; continue; }
         const cells = Array.from(trim);
-        if (/^[\p{L}\p{N}_.]+$/u.test(trim) && cells.length === boardWidth) {
+        if (isLevelGridRow(trim,boardWidth)) {
           if (mode === 'board') boardLines.push(cells); else goalLines.push(cells);
           continue;
         }
@@ -12438,6 +12682,7 @@
       card.addEventListener('dragleave', () => { card.classList.remove('drop-target'); });
       card.addEventListener('drop', e => {
         e.preventDefault(); card.classList.remove('drop-target');
+        if(batchSelection) return;
         let raw = ''; try { raw = e.dataTransfer.getData('text/plain'); } catch (err) {}
         const fromIdx = parseInt(raw, 10), toIdx = userIdx;
         if (isNaN(fromIdx) || fromIdx === toIdx) return;
@@ -12879,7 +13124,7 @@
     }
     const hotkeys=document.createElement('div');
     hotkeys.className='gallery-hotkeys';
-    for (const [key,label] of [['F4','galleryF4'],['F8',IS_RUSSIAN_SYSTEM ? 'galleryF8' : 'galleryF8Unavailable']]) {
+    for (const [key,label] of [['F2','galleryF2'],['F4','galleryF4'],['F8',IS_RUSSIAN_SYSTEM ? 'galleryF8' : 'galleryF8Unavailable']]) {
       const item=document.createElement('span'),kbd=document.createElement('kbd');
       kbd.textContent=key;item.append(kbd,' '+t(label));hotkeys.appendChild(item);
     }
@@ -15872,6 +16117,7 @@ self.onmessage = async function (e) {
   const printWarning = document.getElementById('printWarning');
   const printDownload = document.getElementById('printDownload');
   const printStep = document.getElementById('printStep');
+  const printPng = document.getElementById('printPng');
   const printPreview = document.getElementById('printPreview');
   const printMessage = (ru,en) => LANG === 'ru' ? ru : en;
   let printWorker = null;
@@ -17524,13 +17770,13 @@ self.onmessage = async function (e) {
   function printLayoutBounds(layout,mode) {
     return mode==='bed' ? [0,0,layout.width,layout.height] : mode==='closed' ? layout.closedBounds : layout.assembledBounds;
   }
-  function drawPrintPlan(layout, settings, mode, canvas=printPreview) {
+  function drawPrintPlan(layout, settings, mode, canvas=printPreview, exportScale=1) {
     const assembled=mode===true || mode==='assembled' || mode==='closed';
     const parts=layout.parts.filter(part=>mode!=='closed' || part.kind!=='tile');
     if (mode==='closed') parts.sort((a,b)=>(a.kind==='lid')-(b.kind==='lid'));
     const [left,bottom,right,top]=printLayoutBounds(layout,mode);
     const width=right-left,height=top-bottom;
-    const scale=Math.min(760/width,480/height,12);
+    const scale=Math.min(760/width,480/height,12)*exportScale;
     const columns=Math.ceil(width*scale),rows=Math.ceil(height*scale);
     canvas.width=columns;canvas.height=rows;
     const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(columns,rows),rgba=pixels.data;
@@ -17595,6 +17841,111 @@ self.onmessage = async function (e) {
     canvas.hidden=false;
   }
 
+  function drawPrintInstructionBoard(ctx,pieces) {
+    const holes=getHoleSetFromPieces(editor.startPieces);
+    const boardPath=new Path2D(buildBoardContourD(COLS,ROWS,holes,1,1));
+    ctx.fillStyle='#fff';ctx.fill(boardPath,'evenodd');
+    ctx.lineJoin='round';ctx.strokeStyle='#b8b8b8';ctx.lineWidth=.22;ctx.stroke(boardPath);
+    ctx.strokeStyle='#737373';ctx.lineWidth=.025;ctx.stroke(boardPath);
+    for(const piece of pieces) {
+      const shape=SHAPES[piece.shape];if(!shape || shape.hole) continue;
+      const color=COLORS_MAP[piece.color] || COLORS_MAP.blue;
+      const round=piece.round && shape.w===shape.h;
+      const cellContour=!round && (shape.custom || L_SHAPES.has(piece.shape));
+      ctx.save();ctx.translate(piece.x,piece.y);
+      ctx.fillStyle=shape.fixed?'#b8b8b8':color.from;ctx.strokeStyle='#111';ctx.lineWidth=.032;
+      if(round) {
+        ctx.beginPath();ctx.arc(shape.w/2,shape.h/2,shape.w/2-.05,0,Math.PI*2);ctx.fill();ctx.stroke();
+      } else {
+        const path=shape.custom ? {d:buildCustomShapePath(shape.cells)} : shapePathD(piece.shape);
+        ctx.save();
+        if(!cellContour) {ctx.translate(.05,.05);ctx.scale((shape.w-.1)/shape.w,(shape.h-.1)/shape.h);}
+        if(path.rotation) {ctx.translate(1,1);ctx.rotate(path.rotation*Math.PI/180);ctx.translate(-1,-1);}
+        if(path.mirror) {ctx.translate(shape.w,0);ctx.scale(-1,1);}
+        const outline=new Path2D(path.d);ctx.fill(outline,'evenodd');ctx.stroke(outline);ctx.restore();
+      }
+      if(!shape.fixed) {
+        const visible={...piece};
+        if(editor.rushHour) {visible.dmove=null;if(DIR_IDS.includes(visible.dir))visible.dir=null;}
+        const label=printTileLabel(visible);
+        if(label.trim()) {
+          const rect=bestRectForLabel(shape,label,piece.region),inset=.08;
+          const markerScale=(piece.markerScale ?? 100)/100;
+          const icon=!visible.label?.trim() && !visible.dmove &&
+            (visible.dir==='square' || visible.dir==='circle' || Object.hasOwn(RIGHT_TRIANGLES,visible.dir));
+          const w=Math.max(.05,rect.w-2*inset),h=Math.max(.05,rect.h-2*inset);
+          const marker=document.createElement('canvas');marker.width=Math.ceil(w*100);marker.height=Math.ceil(h*100);
+          paintPrintLabel(marker.getContext('2d'),{text:label,tileMarker:true,markerMixed:hasMixedMarker(label),markerScale,
+            markerIcon:icon?visible.dir:null,markerSide:Math.min(rect.w,rect.h)*markerScale*100,
+            fontSize:tileLabelFontSize(label.split('\n'),rect.w,rect.h)*markerScale*100},
+            marker.width,marker.height,1,
+            LIGHT_MARKER_COLORS.has(piece.color)?'#111':'#fff');
+          ctx.drawImage(marker,rect.x+inset,rect.y+inset,w,h);
+        }
+      }
+      ctx.restore();
+    }
+  }
+  function drawPrintInstruction(canvas) {
+    // Same paper format as Fifteen Pro: white background, outlined coloured
+    // start/goal boards, heading and task; PNG is cropped with a 50 px margin.
+    canvas.width=2340;canvas.height=1300;
+    const ctx=canvas.getContext('2d'),width=canvas.width,height=canvas.height;
+    const fields=printForm.elements,title=fields.title.value.trim() || editor.levelName || t('defaultLevelName');
+    const author=fields.author.value.trim();
+    const targets=editor.targetPieces.filter(piece=>!SHAPES[piece.shape]?.fixed && !SHAPES[piece.shape]?.hole);
+    const boards=[editor.startPieces];
+    if(targets.length) boards.push(goalPreviewPieces(editor.startPieces,targets));
+    const gap=.7,totalWidth=boards.length*COLS+(boards.length-1)*gap;
+    const above=author?190:135,below=targets.length?150:70;
+    const scale=Math.min((width-150)/totalWidth,(height-above-below-70)/ROWS);
+    const contentWidth=totalWidth*scale,top=(height-above-below-ROWS*scale)/2;
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#111';
+    ctx.font=printLabelFont(fields.font.value || 'Arial',100);
+    const titleSize=Math.min(80,Math.max(28,contentWidth*.12),(width-120)*100/Math.max(1,ctx.measureText(title).width));
+    ctx.font=printLabelFont(fields.font.value || 'Arial',titleSize);
+    ctx.fillText(title,width/2,top+55,width-120);
+    if(author) {ctx.font='500 34px system-ui, sans-serif';ctx.fillText(author,width/2,top+115,width-120);}
+    boards.forEach((pieces,index)=>{
+      const left=(width-contentWidth)/2+index*(COLS+gap)*scale;
+      ctx.save();ctx.translate(left,top+above);ctx.scale(scale,scale);
+      drawPrintInstructionBoard(ctx,pieces);ctx.restore();
+      if(targets.length) {
+        ctx.fillStyle='#111';ctx.font='700 36px system-ui, sans-serif';
+        ctx.fillText(t(index?'previewTarget':'previewStart'),left+COLS*scale/2,top+above+ROWS*scale+42);
+      }
+    });
+    if(targets.length) {
+      let task=printMessage('Переведите плитки из стартовой позиции в целевую.','Move the tiles from the start to the goal position.');
+      try {
+        const result=storedSolution(parseLevel(serializeLevel(),false));
+        if(result?.path.length) {
+          const moves=result.path.length,digit=moves%10,lastTwo=moves%100;
+          const unit=digit===1 && lastTwo!==11 ? 'ход' : digit>=2 && digit<=4 && (lastTwo<12 || lastTwo>14) ? 'хода' : 'ходов';
+          task=printMessage('Найдите решение за '+moves+' '+unit+'.','Find a solution in '+moves+' '+(moves===1?'move':'moves')+'.');
+        }
+      } catch(error) { /* An instruction remains available without a saved solution. */ }
+      ctx.fillStyle='#111';ctx.font='700 36px system-ui, sans-serif';
+      ctx.fillText(task,width/2,top+above+ROWS*scale+108,width-120);
+    }
+    canvas.hidden=false;
+  }
+  function cropPrintInstruction(source,margin=50) {
+    const {width,height}=source,pixels=source.getContext('2d').getImageData(0,0,width,height).data;
+    let left=width,top=height,right=-1,bottom=-1;
+    for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+      const at=(y*width+x)*4;
+      if(pixels[at]===255 && pixels[at+1]===255 && pixels[at+2]===255) continue;
+      left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+    }
+    if(right<left) return source;
+    const canvas=document.createElement('canvas'),w=right-left+1,h=bottom-top+1;
+    canvas.width=w+2*margin;canvas.height=h+2*margin;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(source,left,top,w,h,margin,margin,w,h);return canvas;
+  }
+
   const printPreviewMode=document.getElementById('printPreviewMode');
   const printShow3D=document.getElementById('printShow3D');
   const printReset3D=document.getElementById('printReset3D');
@@ -17621,7 +17972,8 @@ self.onmessage = async function (e) {
     printShow3D.dataset.ruseng=label;
     printShow3D.textContent=t(label);
   }
-  const printLayoutMode=()=>printPreviewMode.value;
+  // Instruction is a paper view; mesh exports and the 3D viewer retain assembly placement.
+  const printLayoutMode=()=>printPreviewMode.value==='instruction' ? 'assembled' : printPreviewMode.value;
 
   function showPrintWarning(message) {
     printWarning.textContent=printMessage('Предупреждение: ','Warning: ')+message+
@@ -17640,7 +17992,8 @@ self.onmessage = async function (e) {
       if (closedOption.disabled && printLayoutMode()==='closed') printPreviewMode.value='assembled';
       // Draw transactionally: an invalid label/geometry must not erase the last view.
       const canvas=document.createElement('canvas');
-      drawPrintPlan(layout,settings,printLayoutMode(),canvas);
+      if(printPreviewMode.value==='instruction') drawPrintInstruction(canvas);
+      else drawPrintPlan(layout,settings,printLayoutMode(),canvas);
       printPreview.width=canvas.width;printPreview.height=canvas.height;
       printPreview.getContext('2d').drawImage(canvas,0,0);
       printPreview.hidden=false;
@@ -17656,6 +18009,10 @@ self.onmessage = async function (e) {
         : printMessage(' · Нет свободных клеток для фиксатора',' · No empty cells for a retainer');
       printDownload.disabled=printStep.disabled=false;printShow3D.disabled=false;
     } catch (error) {
+      if(printPreviewMode.value==='instruction') {
+        // Paper instructions do not depend on valid hinge/mesh dimensions.
+        try {drawPrintInstruction(printPreview);} catch(instructionError) {console.warn('Instruction preview',instructionError);}
+      }
       showPrintWarning(error.message);
       printDownload.disabled=printStep.disabled=true;printShow3D.disabled=!print3DEnabled;
     }
@@ -17697,6 +18054,17 @@ self.onmessage = async function (e) {
   });
   printPreviewMode.addEventListener('change',()=>{
     refreshPrintPreview();
+  });
+  printPng.addEventListener('click',()=>{
+    try {
+      let canvas=document.createElement('canvas');
+      if(printPreviewMode.value==='instruction') {drawPrintInstruction(canvas);canvas=cropPrintInstruction(canvas);}
+      else {const settings=readPrintSettings();drawPrintPlan(buildPrintLayout(settings),settings,printLayoutMode(),canvas,3);}
+      canvas.toBlob(blob=>{
+        if(blob) downloadPrintFile(blob,'image/png',printForm.elements.title.value.trim(),'png');
+        else showPrintWarning(printMessage('Не удалось создать PNG.','Could not create PNG.'));
+      },'image/png');
+    } catch(error) {showPrintWarning(error.message);}
   });
   printReset3D.addEventListener('click',()=>printViewer?.reset());
   printForm.addEventListener('submit', event => event.preventDefault());
